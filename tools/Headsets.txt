@@ -1,0 +1,119 @@
+046d:0b2e Logitech ASTRO A20 X (USB wired)
+046d:0b35 Logitech ASTRO A20 X
+9886:002c Logitech ASTRO A50 Gen 4
+046d:0b1c Logitech ASTRO A50 Gen 5
+046d:0b18 Logitech G522 LIGHTSPEED
+046d:0a66 Logitech G533
+046d:0ac4 Logitech G535
+046d:0a5c Logitech G633/G635/G733/G933/G935
+046d:0a89 Logitech G633/G635/G733/G933/G935
+046d:0a5b Logitech G633/G635/G733/G933/G935
+046d:0a87 Logitech G633/G635/G733/G933/G935
+046d:0ab5 Logitech G633/G635/G733/G933/G935
+046d:0afe Logitech G633/G635/G733/G933/G935
+046d:0b1f Logitech G633/G635/G733/G933/G935
+046d:0a1f Logitech G930
+046d:0af7 Logitech G PRO X 2 LIGHTSPEED
+046d:0b45 Logitech G PRO X 3 LIGHTSPEED
+046d:0aa7 Logitech G PRO Series
+046d:0aaa Logitech G PRO Series
+046d:0aba Logitech G PRO Series
+046d:0afb Logitech G PRO Series
+046d:0afc Logitech G PRO Series
+1b1c:1b1c Corsair Headset Device
+1b1c:1b27 Corsair Headset Device
+1b1c:0a14 Corsair Headset Device
+1b1c:0a16 Corsair Headset Device
+1b1c:0a17 Corsair Headset Device
+1b1c:0a1d Corsair Headset Device
+1b1c:0a1a Corsair Headset Device
+1b1c:1b2a Corsair Headset Device
+1b1c:1b23 Corsair Headset Device
+1b1c:1b29 Corsair Headset Device
+1b1c:0a55 Corsair Headset Device
+1b1c:0a51 Corsair Headset Device
+1b1c:0a52 Corsair Headset Device
+1b1c:0a38 Corsair Headset Device
+1b1c:0a4f Corsair Headset Device
+1b1c:0a2b Corsair Headset Device
+1b1c:0a75 Corsair Headset Device
+1b1c:0a56 Corsair Headset Device
+1b1c:2a08 Corsair Wireless V2 Headset Device
+1b1c:2a02 Corsair Wireless V2 Headset Device
+1b1c:0a97 Corsair Wireless V2 Headset Device
+1b1c:0a64 Corsair Virtuoso XT/SE
+1b1c:0a62 Corsair Virtuoso XT/SE
+1b1c:0a3e Corsair Virtuoso XT/SE
+1b1c:0a3d Corsair Virtuoso XT/SE
+1038:12b3 SteelSeries Arctis (1/7X/7P) Wireless
+1038:12b6 SteelSeries Arctis (1/7X/7P) Wireless
+1038:12d7 SteelSeries Arctis (1/7X/7P) Wireless
+1038:12d5 SteelSeries Arctis (1/7X/7P) Wireless
+1038:1260 SteelSeries Arctis (7/Pro)
+1038:12ad SteelSeries Arctis (7/Pro)
+1038:1252 SteelSeries Arctis (7/Pro)
+1038:1280 SteelSeries Arctis (7/Pro)
+1038:12c2 SteelSeries Arctis 9
+1038:12c4 SteelSeries Arctis 9
+1038:1290 SteelSeries Arctis Pro Wireless
+1038:2232 SteelSeries Arctis Nova (5/5X)
+1038:2253 SteelSeries Arctis Nova (5/5X)
+1038:2202 SteelSeries Arctis Nova 7
+1038:22a1 SteelSeries Arctis Nova 7
+1038:227e SteelSeries Arctis Nova 7
+1038:2206 SteelSeries Arctis Nova 7
+1038:2258 SteelSeries Arctis Nova 7
+1038:229e SteelSeries Arctis Nova 7
+1038:22ad SteelSeries Arctis Nova 7
+1038:223a SteelSeries Arctis Nova 7
+1038:22a9 SteelSeries Arctis Nova 7
+1038:227a SteelSeries Arctis Nova 7
+1038:22a4 SteelSeries Arctis Nova 7
+1038:22a5 SteelSeries Arctis Nova 7
+1038:220a SteelSeries Arctis Nova 7P
+1038:22a7 SteelSeries Arctis Nova 7P
+1038:2298 SteelSeries Arctis Nova 7P
+1038:220e SteelSeries Arctis 7+
+1038:2212 SteelSeries Arctis 7+
+1038:2216 SteelSeries Arctis 7+
+1038:2236 SteelSeries Arctis 7+
+1038:12e0 SteelSeries Arctis Nova Pro Wireless
+1038:12e5 SteelSeries Arctis Nova Pro Wireless
+1038:2290 SteelSeries Arctis Nova Pro Omni
+1038:2269 SteelSeries Arctis Nova 3P Wireless
+1038:226d SteelSeries Arctis Nova 3P Wireless
+1038:230a SteelSeries Arctis GameBuds
+03f0:098d HyperX Cloud Alpha Wireless
+03f0:08be HyperX Cloud Alpha 2 Wireless
+0951:16c4 HyperX Cloud Flight Wireless
+0951:1723 HyperX Cloud Flight Wireless
+03f0:0696 HyperX Cloud II Wireless
+03f0:018b HyperX Cloud II Wireless
+0951:1718 HyperX Cloud II Wireless (Kingston)
+03f0:02cc HyperX Cloud III S Wireless
+3329:4b19 Audeze Maxwell
+3329:4b18 Audeze Maxwell
+3329:4b1e Audeze Maxwell
+3329:4b29 Audeze Maxwell 2
+3329:4b28 Audeze Maxwell 2
+3329:4ba9 Audeze Maxwell 2
+17ef:a07d Lenovo Wireless VoIP Headset
+047f:02ee Plantronics Voyager 8200 UC (BT600)
+047f:02e6 Poly Voyager Focus 2 (BT700)
+1395:0303 EPOS H3PRO Hybrid
+1395:0101 EPOS H3PRO Hybrid
+0b0e:2e50 Jabra Link 390 (paired headset)
+0b0e:2e51 Jabra Link 390 (paired headset)
+0b0e:2e56 Jabra Link 390 (paired headset)
+0b0e:2e57 Jabra Link 390 (paired headset)
+0b0e:2546 Jabra Evolve3 75 (USB)
+0b0e:2547 Jabra Evolve3 75 (USB)
+0b0e:2548 Jabra Evolve3 75 (USB)
+3142:00c3 FIFINE HT6 Wireless
+054c:0ec2 Sony INZONE Buds
+054c:0ebf Sony INZONE H5
+054c:0fa8 Sony INZONE H9 II
+054c:0d5e Sony PULSE 3D
+3837:6045 MCHOSE X9 Wireless
+291d:385d MCHOSE V9 Pro Wireless
+1532:1014 Razer BlackShark V2 Pro (PlayStation)
