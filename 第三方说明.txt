@@ -1,0 +1,45 @@
+﻿PeriCell 1.1   适配资料与第三方组件
+
+本程序按 USB 产品编号、接口能力与回包格式选择适配器。品牌和型号名称仅用于识别设备。
+型号表还包含接收器和配对设备的编号，记录数不代表已实测设备数。
+
+1. 型号表与协议资料
+
+BatteryTray   https://github.com/qu1ncky/BatteryTray
+Copyright (c) 2026 qu1ncky. MIT 许可见 Licenses\BatteryTray-MIT.txt。
+部分产品编号、时序、协议和测试样例来自或改编自该项目的 Rust 设备适配器，PeriCell
+使用 C# 和 Windows 原生 API 实现。相关文件在 src/providers 下，包括
+razer_peripheral.rs、oem_mouse.rs、aula_mchose.rs、steelseries.rs、rongyuan.rs、
+playstation.rs 以及 devices 下的 asus.rs、corsair.rs、passive_mice.rs、
+mice_platforms.rs、compx_page.rs 和 keyboards.rs。
+
+BrimDeck   https://github.com/MoFeng2223/BrimDeck
+参考 RongyuanStatus、Dareu 和 Keychron 中的设备识别与通信格式说明。
+许可文本随附于 Licenses\BrimDeck-Apache-2.0.txt。程序未链接该项目的二进制代码。
+
+VGN 官方网页驱动   https://hub.vgnlab.com/
+达尔优网页驱动   https://dr.dareu.com/
+罗技 HID++ 协议   https://github.com/Logitech/cpg-docs/tree/master/hidpp20
+其他协议交叉核对资料
+https://github.com/ahizechi/Battery
+https://github.com/openrazer/openrazer/blob/master/driver/razerchromacommon.c
+https://github.com/torvalds/linux/blob/master/drivers/hid/hid-logitech-hidpp.c
+https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c
+https://github.com/seerge/g-helper/tree/main/app/Peripherals
+https://github.com/dkamioka/bluetooth-battery-tray
+
+2. Windows 与 USB 标准
+
+Windows 设备属性和 HID 解析
+https://learn.microsoft.com/windows/win32/api/setupapi/nf-setupapi-setupdigetdevicepropertyw
+https://learn.microsoft.com/windows-hardware/drivers/ddi/hidpi/nf-hidpi-hidp_getspecificvaluecaps
+https://learn.microsoft.com/windows-hardware/drivers/ddi/hidpi/nf-hidpi-hidp_getusagevalue
+https://learn.microsoft.com/windows/win32/api/xinput/ns-xinput-xinput_battery_information
+USB HID Usage Tables   https://usb.org/sites/default/files/hut1_2.pdf
+
+3. 可选 USB 无线耳机组件
+
+HeadsetControl 4.4.0   https://github.com/Sapd/HeadsetControl/releases/tag/4.4.0
+便携包内提供独立的原版命令行程序。PeriCell 会先核对文件 SHA-256，仅在检测到匹配的
+设备编号时以独立进程查询电量，通过 JSON 接收结果。对应版本的源码、许可和依赖说明
+在 HeadsetControl 文件夹中，详情见 HeadsetControl\README.txt。

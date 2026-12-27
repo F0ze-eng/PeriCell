@@ -1,0 +1,29 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Imaging;
+namespace PeriCell
+{
+    class MakeIcon
+    {
+        static void Main()
+        {
+            var sizes = new[]{16,20,24,32,40,48,64,128,256};
+            using(var file=new BinaryWriter(File.Create("PeriCell.ico"))) {
+                file.Write((short)0);file.Write((short)1);file.Write((short)sizes.Length);
+                int offset=6+16*sizes.Length;
+                var images=new System.Collections.Generic.List<byte[]>();
+                foreach(int size in sizes)
+                using(var bitmap=Badge.Render(size,null,Badge.Mint))
+                using(var bytes=new MemoryStream()) {
+                    bitmap.Save(bytes,ImageFormat.Png);
+                    images.Add(bytes.ToArray());
+                    file.Write((byte)size);file.Write((byte)size);file.Write((short)0);
+                    file.Write((short)1);file.Write((short)32);file.Write((int)bytes.Length);file.Write(offset);
+                    offset+=(int)bytes.Length;
+                }
+                foreach(var data in images) file.Write(data);
+            }
+        }
+    }
+}

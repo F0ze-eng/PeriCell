@@ -1,0 +1,11 @@
+bin/
+obj/
+tests/bin/
+.vs/
+*.user
+*.suo
+*.pdb
+*.exe
+*.dll
+settings.json
+error.txt
