@@ -126,6 +126,9 @@ namespace PeriCell
                 int pid; Spec spec;
                 if(at+4>path.Length || !Int32.TryParse(path.Substring(at,4),NumberStyles.HexNumber,CultureInfo.InvariantCulture,out pid)
                    || !Map.TryGetValue(pid,out spec)) continue;
+                // Newer VT devices publish their status periodically. The
+                // continuous read-only listener covers them without polling.
+                if(!spec.Old && BrimDeck.Core.Pushes.RapooMice.ContainsKey(pid))continue;
                 var c=HidTransport.Caps(path);
                 if(c==null || c[0]!=2 || c[1]!=0xFF00 || (spec.Old?c[2]!=7:c[2]<9 || c[2]>64)) continue;
                 int deadline=Math.Min(6500,(int)clock.ElapsedMilliseconds+3800);

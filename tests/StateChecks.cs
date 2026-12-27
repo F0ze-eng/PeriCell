@@ -25,7 +25,7 @@ class StateChecks
         var st=new MonitorState(opt);
         var r=Examples();
         st.Merge(r);
-        Assert(opt.DockOnTaskbar && opt.Mode=="separate" && st.Targets().Count==2,"two inline readings by default");
+        Assert(opt.DockOnTaskbar && opt.Mode=="gear" && st.Targets().Count==2,"two inline readings by default");
         opt.Mode="keys";
         Assert(st.Items.Count==3 && st.Visible.Count==3,"drop invalid and duplicate entries");
         Assert(st.Targets().Single().Id=="mouse","key/mouse first");
@@ -58,9 +58,9 @@ class StateChecks
         Assert(!Preferences.Read().DockOnTaskbar,"remember tray preference");
         File.WriteAllText(p,@"{""Seconds"":60,""Low"":20,""Mode"":""separate"",""Pinned"":"""",""OnlyKeys"":false}");
         read=Preferences.Read();
-        Assert(read.DockOnTaskbar && read.Mode=="separate" && !read.OnlyKeys,"upgrade existing v1.0 preferences");
+        Assert(read.DockOnTaskbar && read.Mode=="gear" && !read.OnlyKeys && read.EarbudDetails,"upgrade existing v1.0 preferences");
         File.WriteAllText(p,@"{""Seconds"":1,""Low"":101,""Mode"":""bad""}");
-        read=Preferences.Read();Assert(read.Seconds==60 && read.Low==20 && read.Mode=="separate","reject out of range preferences");
+        read=Preferences.Read();Assert(read.Seconds==60 && read.Low==20 && read.Mode=="gear","reject out of range preferences");
         File.WriteAllText(p,"<broken");Assert(Preferences.Read().Seconds==60,"corrupt settings");
         File.Delete(p);
     }
@@ -70,6 +70,8 @@ class StateChecks
         var fit=BandLayout.Fit(bar,1663,safe,1,2);
         Assert(fit.Valid && fit.Box.L==1503 && fit.Box.R==1657 && fit.Box.T==1038 && fit.Box.B==1074,"right before notification area");
         Assert(fit.Shown==2 && !fit.Stack && fit.Remainder==0,"standard two-device band");
+        fit=BandLayout.Fit(bar,1663,safe,1,3);
+        Assert(fit.Shown==3 && fit.Box.L==1492 && fit.Box.R==1657 && !fit.Stack,"mouse, keyboard and headphones in selected strip");
         fit=BandLayout.Fit(bar,1663,1556,1,2);
         Assert(fit.Stack && fit.Shown==2 && fit.Box.L>=1556 && fit.Box.R<1663,"two rows on narrow bar");
         Assert(!BandLayout.Fit(bar,1663,1595,1,2).Valid,"narrower still falls back to tray");

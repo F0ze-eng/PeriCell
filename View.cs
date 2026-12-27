@@ -122,6 +122,8 @@ namespace PeriCell
             {"keyboard","M3.3 5.2 H20.7 Q22.5 5.2 22.5 7 V17 Q22.5 18.8 20.7 18.8 H3.3 Q1.5 18.8 1.5 17 V7 Q1.5 5.2 3.3 5.2 Z M5 9 H5.3 M8.45 9 H8.75 M11.85 9 H12.15 M15.25 9 H15.55 M18.7 9 H19 M5 12.1 H5.3 M8.45 12.1 H8.75 M11.85 12.1 H12.15 M15.25 12.1 H15.55 M18.7 12.1 H19 M8 15.2 H16"},
             {"phone","M8 2 H16 Q18.5 2 18.5 4.5 V19.5 Q18.5 22 16 22 H8 Q5.5 22 5.5 19.5 V4.5 Q5.5 2 8 2 Z M10.4 5 H13.6 M11 19 H13"},
             {"headset","M3 15 V11 A9 9 0 0 1 21 11 V15 M5 12 H7 V20 H5 Q3 20 3 18 V14 Q3 12 5 12 M19 12 H17 V20 H19 Q21 20 21 18 V14 Q21 12 19 12"},
+            {"case","M7 4 H17 Q22 4 22 9 V15 Q22 20 17 20 H7 Q2 20 2 15 V9 Q2 4 7 4 Z M2 10 H22 M11 14 H13"},
+            {"speaker","M6 2 H18 Q20 2 20 4 V20 Q20 22 18 22 H6 Q4 22 4 20 V4 Q4 2 6 2 Z M13.4 6.5 A1.4 1.4 0 1 1 10.6 6.5 A1.4 1.4 0 1 1 13.4 6.5 Z M16 14.5 A4 4 0 1 1 8 14.5 A4 4 0 1 1 16 14.5 Z"},
             {"gamepad","M8 6 H16 Q20 6 21 11 L22 17 Q22 22 18 19 L15 16 H9 L6 19 Q2 22 2 17 L3 11 Q4 6 8 6 Z M5.5 11 H9.5 M7.5 9 V13 M15.5 12 H15.7 M18 10 H18.2"},
             {"other","M4 5 H17 Q19 5 19 7 V17 Q19 19 17 19 H4 Q2 19 2 17 V7 Q2 5 4 5 Z M22 10 V14 M6 9 V15 M10 9 V15"},
             {"refresh","M20.7 9 A9 9 0 0 0 5 6.1 L3.5 8 M3.5 3 V8 H8.5 M3.3 15 A9 9 0 0 0 19 17.9 L20.5 16 M20.5 21 V16 H15.5"},
@@ -176,7 +178,7 @@ namespace PeriCell
         {
             string color=Badge.ColorOf(d,State.Options.Low);
             bool pin=State.Options.Mode=="pin" && State.Options.Pinned==d.Id;
-            var glyph = Tile(Icon(d.Kind,27,color,1.6),"#18"+color.Substring(1),12);
+            var glyph = Tile(Icon(d.Glyph,27,color,1.6),"#18"+color.Substring(1),12);
             glyph.Width=48; glyph.Height=48; glyph.VerticalAlignment=VerticalAlignment.Center;
             var title=Label(d.Name,15,White,true);
             FrameworkElement name=title;
@@ -192,8 +194,10 @@ namespace PeriCell
             if(d.Lost) value.Children.Insert(0,Space(Icon("moon",14,color),0,3,5));
             var top=Row(text,Space(value,9,0,0,1));
             var bar=new Grid{Height=4,Margin=new Thickness(0,10,0,0)};
-            bar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(d.Percent,GridUnitType.Star)});
-            bar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(100-d.Percent,GridUnitType.Star)});
+            if(d.PowerOnly)bar.Visibility=Visibility.Collapsed;
+            int level=Math.Max(0,d.Percent);
+            bar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(level,GridUnitType.Star)});
+            bar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(100-level,GridUnitType.Star)});
             var baseLine=Tile(null,"#39414B",2); Grid.SetColumnSpan(baseLine,2); bar.Children.Add(baseLine);
             if(d.Percent>0) bar.Children.Add(Tile(null,color,2));
             var content=V(top,bar);
@@ -201,10 +205,22 @@ namespace PeriCell
             row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(Space(glyph,0,0,14)); Grid.SetColumn(content,1); row.Children.Add(content);
-            var box=Tile(row,Card,14);
+            var all=V(row);
+            if(d.HasParts && !d.CaseOnly) {
+                var parts=new UniformGrid {Rows=1,Columns=d.Parts.Count};
+                foreach(var part in d.Parts) {
+                    var tone=d.Lost?Quiet:part.Charging?Mint:part.Percent<=Math.Max(10,State.Options.Low)?Badge.Yellow:Badge.Purple;
+                    var info=H(Label(Reading.PartName(part.Part),11.5,Quiet),Space(Label(part.Percent+"%",13,tone,true),5));
+                    if(part.Charging && !d.Lost)info.Children.Add(Space(Icon("bolt",11,Mint),3));
+                    info.HorizontalAlignment=HorizontalAlignment.Center;
+                    parts.Children.Add(Space(Tile(info,"#181F28",8,7),2,0,2));
+                }
+                all.Children.Add(Space(parts,-2,12,-2));
+            }
+            var box=Tile(all,Card,14);
             box.Padding=new Thickness(14,13,15,14);
             return Tap(box,d.Tip+"\n"+(pin?"单击取消固定":"单击固定到任务栏"),
-                delegate{Send(pin?"mode:separate":"pin:"+d.Id);});
+                delegate{Send(pin?(State.Options.OnlyKeys?"mode:separate":"mode:gear"):"pin:"+d.Id);});
         }
 
         UIElement Status(bool details)
@@ -254,16 +270,20 @@ namespace PeriCell
         }
         UIElement Choice(string id,string label,string sub)
         {
-            bool selected=State.Options.Mode==id;
-            var contents=Row(V(Label(label,14,selected?Mint:White,true),Space(Paragraph(sub),0,2)),
+            bool selected=(State.Options.OnlyKeys && State.Options.Mode=="gear"?"separate":State.Options.Mode)==id;
+            var contents=Row(V(Label(label,13.7,selected?Mint:White,true),Space(Label(sub,11.9,Quiet),0,1)),
                 Space(Icon(selected?"check":"next",18,selected?Mint:Quiet),9));
-            var b=Tap(Tile(contents,selected?"#19352E":Card,11,12),label,delegate{ Send("mode:"+id); });
-            return Space(b,0,0,0,7);
+            var item=Tile(contents,selected?"#19352E":Card,10);
+            item.Padding=new Thickness(13,7,13,7);
+            var b=Tap(item,label,delegate{ Send("mode:"+id); });
+            return Space(b,0,0,0,5);
         }
         UIElement Modes()
         {
             var options=V(Toggle("在任务栏上直接显示","显示在通知区域左侧，关闭后改用托盘图标。",State.Options.DockOnTaskbar,"tray","dock"),
-                Choice("separate","键鼠分开显示","并排显示鼠标和键盘的电量"),
+                Choice("gear","键鼠和耳机","鼠标、键盘和耳机并排显示"),
+                Choice("separate","键鼠分开显示","只在任务栏显示鼠标和键盘"),
+                Choice("audio","仅耳机和音箱","显示音频设备，悬停查看分耳电量"),
                 Choice("keys","键鼠最低电量","优先显示电量最低的鼠标或键盘"),
                 Choice("min","所有设备最低电量","显示在线设备中的最低电量"),
                 Choice("rotate","每 5 秒轮换","依次显示在线设备的电量"),
@@ -301,18 +321,19 @@ namespace PeriCell
         {
             var p=State.Options;
             var content=V(
-                Toggle("仅显示键鼠","隐藏其他外设，并暂停 USB 耳机检测。",p.OnlyKeys,"keyboard","filter"),
+                Toggle("仅显示键鼠","隐藏其他外设，暂停耳机和手柄的专用查询。",p.OnlyKeys,"keyboard","filter"),
+                Toggle("蓝牙耳机分耳电量","尝试读取已连接耳机的左耳、右耳和充电盒。",p.EarbudDetails,"headset","earbuds"),
                 Segments("低电量提醒","电量降到所选阈值时，通过 Windows 通知提醒。",new[]{0,10,15,20,25,30},p.Low,"low:",n=>n==0?"关闭":n+"%"),
                 Segments("自动刷新",null,new[]{15,30,60,120,300},p.Seconds,"rate:",n=>n<60?n+" 秒":n/60+" 分钟"),
                 Toggle("登录时启动","仅为当前 Windows 用户开启，启动时收起面板。",Preferences.StartsWithWindows,"power","startup"));
             var exit=Tap(Tile(H(Icon("exit",16,"#FFAAA4"),Space(Label("退出程序",12.5,"#FFAAA4"),7)),"Transparent",8,6),"退出程序",delegate{Send("quit");});
-            return V(Header("设置"),Scroll(content,MaxBody+22),Space(Row(Label("PeriCell   1.1",12,Quiet),exit),2,1,-2,-4));
+            return V(Header("设置"),Scroll(content,MaxBody+34),Space(Row(Label("PeriCell   1.3",12,Quiet),exit),2,1,-2,-4));
         }
         UIElement Details()
         {
             var list=V(Space(Label("本次检测",14,White,true),1,0,0,6));
             foreach(var d in State.Items)
-                list.Children.Add(Space(Paragraph(d.Name+"    "+d.Value+"    "+d.Subtitle,12.2,"#DFE7F1"),0,2,0,5));
+                list.Children.Add(Space(Paragraph(d.Name+"    "+d.Value+"    "+d.Subtitle+(d.HasParts?"\n"+d.PartsText:""),12.2,"#DFE7F1"),0,2,0,5));
             if(State.Items.Count==0) list.Children.Add(Paragraph("暂无有效电量读数。"));
             if(State.Notes.Count!=0)
             {
@@ -321,7 +342,7 @@ namespace PeriCell
                     list.Children.Add(Space(Paragraph(line,12.5),0,0,0,8));
             }
             list.Children.Add(Space(Label("找不到设备？",14,White,true),1,12,0,6));
-            list.Children.Add(Paragraph("唤醒外设后刷新。蓝牙设备需向 Windows 提供电量，2.4 GHz 接收器需要匹配的型号和固件。数值前的 ≈ 表示估算。"));
+            list.Children.Add(Paragraph("唤醒设备后刷新。真无线耳机可尝试打开充电盒。2.4 GHz 接收器需要匹配型号和固件。≈ 表示估算，分耳电量取有读数的耳机中较低值。"));
             list.Children.Add(Space(Paragraph(State.Options.DockOnTaskbar?"电量显示在通知区域左侧。全屏时自动隐藏，空间不足时会转到托盘。":"如果只看到小箭头，请展开隐藏图标，把数字拖到时钟旁。"),0,8));
             var copy=Tap(Tile(H(Icon("copy",15,Mint),Space(Label("复制结果",12.5,Mint),6)),"Transparent",7,6),"复制检测结果到剪贴板",delegate{Send("copy");});
             var lookup=Tap(Tile(H(Icon("search",16,Mint),Space(Label("兼容查询",12.5,Mint),6)),"Transparent",7,6),"查找兼容型号",delegate{Send("catalog");});

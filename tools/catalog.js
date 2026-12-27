@@ -4,17 +4,18 @@ process.chdir(path.join(__dirname,'..'));
 const read=n=>fs.readFileSync(n+'.cs','utf8');
 const models=new Map();
 const id=(vid,p)=>vid+':'+String(p).replace(/^0x/,'').toUpperCase();
-const add=(name,kind,ids,tip,aliases='')=>{
+const add=(name,kind,ids,tip,aliases='',status='协议适配')=>{
   let k=name+'|'+kind+'|'+tip;
-  let line=models.get(k)||{name,kind,ids:[],tip,aliases};
+  let line=models.get(k)||{name,kind,ids:[],tip,aliases,status};
   line.ids=[...new Set(line.ids.concat(ids))];
   models.set(k,line);
 };
 let list=(p,s)=>s.split(' ').map(x=>id(p,x));
-add('罗技 PRO X 2','鼠标',['046D:C54D'],'LIGHTSPEED 接收器，已实测读取电量。','Logitech superlight 2 GPW3');
-add('VGN Neon75','键盘',['3151:502F'],'USB 直连已实测。接线时固件可能一直上报满电。');
-add('罗技 HID++ 2.0','键鼠',list('046D','C52B C532 C548 C539 C53A C53D C53F C541 C543 C545 C547 C54D'),'按接口识别。包括部分 LIGHTSPEED、Unifying 和 Bolt 设备，型号需提供电量功能。','Logitech');
-add('Windows 蓝牙设备','通用',[],'Windows 已显示电量的蓝牙键鼠、耳机、手机等可直接尝试。','BLE Bluetooth 键盘 鼠标 耳机 小米');
+add('罗技 PRO X 2','鼠标',['046D:C54D'],'LIGHTSPEED 接收器，已实测读取电量。','Logitech superlight 2 GPW3','本机实测');
+add('VGN Neon75','键盘',['3151:502F'],'USB 直连已实测。接线时固件可能一直上报满电。','','本机实测');
+add('罗技 HID++ 2.0','键鼠',list('046D','C52B C532 C548 C539 C53A C53D C53F C541 C543 C545 C547 C54D C54F'),'按接口识别。包括部分 LIGHTSPEED、Unifying 和 Bolt 设备，型号需提供电量功能。','Logitech 优联 SUPERSTRIKE');
+add('罗技 Unifying HID++ 1.0','键鼠',list('046D','C52B C532'),'仅在同一优联接收器返回旧协议标识时检查电量，部分设备只报告档位。','Logitech 优联');
+add('Windows 蓝牙设备','通用',[],'Windows 已显示电量的蓝牙键鼠、耳机、手机等可直接尝试。','BLE Bluetooth 键盘 鼠标 耳机 小米','系统电量');
 add('USB 标准 HID 电量','通用',[],'设备需通过功能报告提供 Battery Strength。','键盘 鼠标');
 for(let [,p,,n,k,link] of read('Razer').matchAll(/new Model\(0x(\w+), "([^"]+)", "([^"]+)", "(\w+)", (\w+),/g))
     add('雷蛇 '+n,k=='mouse'?'鼠标':'键盘',[id('1532',p)],link=='true'?'雷蛇无线接收器':'USB 直连','Razer');
@@ -30,7 +31,8 @@ for(let [,pr,n,v,pp] of read('CompX').matchAll(/Register\(Protocol\.(\w+), "([^"
     if(pr=='Evision')t='仅匹配指定设备名称。自动查询间隔至少 35 分钟。';
     if(pr=='K87')t='自动查询间隔至少 35 分钟，可手动刷新。';
     if(n=="VGN / VXE / ATK 键盘")n="VGN S99、V98 Pro、N75 PRO、VXE75、VXE V87 等";
-    add(n,k,list(v,pp),t);
+    const pending=n.startsWith("HECATE") && /^(D011|D013|D017)$/.test(pp);
+    add(n,k,list(v,pp),pending?t+' 该版本待实机确认。':t,'',pending?'待验证':'协议适配');
 }
 for(let [,n,r,c] of read('Rapoo').matchAll(/Pair\("([^"]+)",0x(\w+),(0x\w+|0),/g))
     add('雷柏 '+n,'鼠标',[r,c].filter(x=>x!='0').map(x=>id('24AE',x)),'仅接收设备主动上报的电量，请在鼠标活动时刷新。','Rapoo');
@@ -61,16 +63,21 @@ add("VGN Dragonfly 部分型号","鼠标",list('391D','1A04 1A08 1A0E 1A13 1A25 
 let known=new Set([...models.values()].flatMap(m=>m.ids));
 const ryIds=Array.from(ry.split('Receivers =')[1].split('.Split')[0].matchAll(/[0-9A-F]{8}/g),m=>m[0].slice(0,4)+':'+m[0].slice(4)).filter(p=>!known.has(p));
 for(let i=0;i<ryIds.length;i+=6)add('容圆通用接收器 · '+(i/6+1),'键鼠',ryIds.slice(i,i+6),'仅匹配对应的 2.4 GHz 接收器状态报告。','Rongyuan MonsGeek Akko 黑爵 AJAZZ 腹灵 FL-ESPORTS Attack Shark');
+require('./moreCatalog.cjs')(add,read,list);
+const nativeAudio=new Set([...models.values()].filter(m=>m.kind=='耳机').flatMap(m=>m.ids));
 for(let l of fs.readFileSync('tools/Headsets.txt','utf8').trim().split(/\r?\n/))
-    add(l.slice(10),'耳机',[l.slice(0,9).toUpperCase()],'需保留随附的 HeadsetControl 组件。');
+    if(!nativeAudio.has(l.slice(0,9).toUpperCase()))add(l.slice(10),'耳机',[l.slice(0,9).toUpperCase()],'需保留随附的 HeadsetControl 组件。','','随附组件');
 add('Sony DualSense / DualSense Edge','手柄',list('054C','0CE6 0DF2'),'通过 USB 或蓝牙完整状态包获得档位估算。','索尼 PS5');
 add('Sony DualShock 4','手柄',list('054C','05C4 09CC 0BA0'),'USB、蓝牙完整状态包或对应无线适配器。','索尼 PS4');
 add('Xbox / XInput','手柄',[],'部分 XInput 无线手柄支持四档电量，采用电池图标。','微软 Microsoft');
 let aliases={MCHOSE:'迈从',AULA:'狼蛛',Corsair:'海盗船',SteelSeries:'赛睿',Sony:'索尼',HyperX:'极度未知',DAREU:'达尔优',Dareu:'达尔优',Logitech:'罗技',Razer:'雷蛇',CHERRY:'樱桃',Jabra:'捷波朗',Lenovo:'联想',Glorious:'格罗瑞亚',VGN:'蜻蜓'};
+Object.assign(aliases,{AJAZZ:'黑爵',GravaStar:'重力星球',Darmoshark:'达摩鲨',EWEADN:'前行者',Keychron:'渴创',EDIFIER:'漫步者',MOONDROP:'水月雨',IQUNIX:'铝厂',LANGTU:'狼途',MACHENIKE:'机械师',XIBERIA:'西伯利亚',Rongyuan:'容圆',ASUS:'华硕',Flydigi:'飞智',GameSir:'盖世小鸡',Betop:'北通',Shokz:'韶音'});
+Object.assign(aliases,{'ATTACK SHARK':'攻鲨',Inphic:'英菲克',DELUX:'多彩',LINGBAO:'灵宝',KZZI:'珂芝',Redragon:'红龙',Valkyrie:'瓦尔基里',LEOBOG:'莱奥伯格'});
+Object.assign(aliases,{HECATE:'漫步者 EDIFIER'});
 let rows=Array.from(models.values(),r=> {
     for (let k in aliases) if(r.name.includes(k)) r.aliases+=' '+aliases[k];
     for (let code of r.ids) if(!/^[0-9A-F]{4}:[0-9A-F]{4}$/.test(code)) throw Error(code+' / '+r.name);
-    return [r.name,r.kind,r.ids.join(' '),r.tip,[...new Set(r.aliases.trim().split(' '))].join(' ')].join('\t');
+    return [r.name,r.kind,r.ids.join(' '),r.tip,[...new Set(r.aliases.trim().split(' '))].join(' '),r.status].join('\t');
 });
 const unique=new Set([...models.values()].flatMap(m=>m.ids));
 console.log(rows.length+' model/transport entries, '+unique.size+' distinct product identifiers');

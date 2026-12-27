@@ -77,7 +77,7 @@ namespace PeriCell
         }
         public static Icon Make(Reading d,int threshold)
         {
-            string glyph=d==null?null:d.Tier==null?d.Percent.ToString():"level"+(d.Percent<10?0:d.Percent<30?1:d.Percent<75?2:3);
+            string glyph=d==null || d.PowerOnly?null:d.Tier==null?d.Percent.ToString():"level"+(d.Percent<10?0:d.Percent<30?1:d.Percent<75?2:3);
             using(Bitmap bmp=Render(Math.Max(16,GetSystemMetrics(49)),glyph,ColorOf(d,threshold)))
             {
                 IntPtr ptr=bmp.GetHicon();

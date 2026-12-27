@@ -1,56 +1,45 @@
-# PeriGlance
+# PeriGlance 1.3
+
+Windows 10 / 11 x64 中文任务栏外设电量工具，使用 .NET Framework 4.8、WPF、Windows Forms 通知图标、SetupAPI、Windows HID 和 Windows Runtime。普通运行和构建均可离线完成。
+
 
 **Formerly PeriCell · 原名 PeriCell**
 
-PeriGlance — All your peripheral batteries at a glance.
-
-为 Windows 10 / 11 x64 编写的中文任务栏外设电量工具，可查看兼容的鼠标、键盘、耳机、音箱、手柄和蓝牙设备电量。
+PeriGlance: All your peripheral batteries at a glance.
 
 ## 下载与快速开始
 
-- [下载最新版 Windows x64 便携包（v1.2）](../../releases/latest)。在 Assets 中下载 `PeriCell-1.2-Windows-x64.zip`（更名前的原始发布文件）。
-- 完整解压后双击 `PeriCell.exe`；升级前请先退出旧版。
-- 支持 Windows 10 / 11 x64（.NET Framework 4.8），无需安装或管理员权限。主程序未经数字签名。
-- 完整使用说明、第三方组件及许可证随下载包提供。实际读数取决于设备型号和连接方式。
+- [最新版 Windows x64 便携包（v1.3）](../../releases/tag/v1.3)：下载 `PeriCell-1.3-Windows-x64.zip`，完整解压并运行 `PeriCell.exe`。程序内部及文件名仍使用原名。
+- 升级前请完全退出旧版。Windows 10/11 x64，.NET Framework 4.8，免安装。主程序未经数字签名。
+- [完整源码包](../../releases/download/v1.3/PeriCell-1.3-Source.zip)包含原始源码及离线编译所需的 Roslyn 工具二进制文件。Git 仓库不提交这些第三方构建二进制；开发构建请使用 Release 中的完整源码包。其他源码、测试及许可声明均保留。
+- [使用说明](使用说明.txt) · [第三方说明](第三方说明.txt)
 
 ## 版本历史
 
-- **v1.2（2026-12-27）**：默认显示键鼠和耳机；增加“仅耳机和音箱”显示选项，支持兼容蓝牙耳机分项电量及充电盒显示；扩充外设适配及第三方许可说明。
-- **[v1.1（2026-12-27）](../../releases/tag/v1.1)**：历史版本，保留原发布包、源码和校验信息，支持外设电量、低电量提醒、手动刷新及托盘模式。
+- **[v1.3](../../releases/tag/v1.3)**：扩展键鼠、耳机、接收器及蓝牙设备适配；添加供电状态显示；改进共用接收器型号识别、唤醒满电复核和兼容查询。同步源码及测试。
+- **[v1.2](../../releases/tag/v1.2)**：默认显示键鼠和耳机、支持仅耳机和音箱模式、蓝牙耳机分项电量与充电盒；保留原便携包。
+- **[v1.1](../../releases/tag/v1.1)**：保留历史发布、源码和校验值。
 
-> 版本说明：v1.2 当前发布的是 Windows 便携程序包。仓库中的 C# 源码（旧名 PeriCell）、构建脚本、测试和技术说明仍对应 v1.1；v1.2 源码待同步。GitHub 自动生成的 Source code 压缩包不包含 v1.2 对应源码。
+## 构建与测试
 
-## v1.1 源码说明
+1. 完整解压本源码包。保留 tools、profiles 和 tests 的目录结构。在提供 .NET Framework 4.8 的 Windows x64 电脑上双击 build.cmd，也可在 64 位 PowerShell 中运行 .\build.ps1。程序生成在 bin\PeriCell.exe。以 --quiet 参数启动可收起面板。
+2. 构建使用 tools\roslyn 中的 Microsoft.Net.Compilers.Toolset 4.14.0、系统 WinMetadata 和 .NET Framework 引用。无需安装 .NET SDK、Visual Studio 或 NuGet。RuntimeFiles.cs 会按需从嵌入资源载入四个运行库。
+3. 在允许执行本地脚本的 PowerShell 7 中运行 .\tests\test.ps1 执行离线测试。测试应用的配置保存在 tests\bin\test-storage，不使用真实用户偏好。测试涵盖协议回复、异常输入、跨设备隔离、睡眠和充电、任务栏几何、多种缩放、配置迁移、去重、低电提醒、搜索结果和接口匹配。测试样例不进入主程序。Windows PowerShell 若禁用脚本，可直接使用 build.cmd 构建，无需修改系统策略。
+4. 便携包提供可选的 HeadsetControl 文件夹，放在 EXE 所在目录即可启用部分 USB 耳机。主程序仅在遇到组件支持的接收器时启动该独立进程，使用 JSON 读取结果。原版组件、依赖、源码及相关授权随便携包提供。
+5. CatalogData.cs 已生成。修改设备表后可用 Node.js 运行 node tools/catalog.js 更新。普通构建不需要 Node.js。修改设备规则时请同时增加测试，特别是型号相同但连接方式、固件、报告长度不同的情况。
 
-- [使用说明](使用说明.txt)；[第三方说明](第三方说明.txt)。
+## 代码结构
 
-## 构建
-
-在已提供 .NET Framework 4.8 的 Windows x64 上，双击 build.cmd 或在 PowerShell 中运行 .\build.ps1。输出位于 bin\PeriCell.exe。命令行选项 --quiet 表示启动后收起面板。
-
-便携包中的 HeadsetControl 整个文件夹可放到 EXE 同一目录。没有此文件夹时，主程序会跳过专用 USB 耳机检测。第三方组件的许可证、对应源码和使用说明都随便携包提供。
-
-## 结构
-
-- Program.cs 负责任务栏和托盘的切换、单实例、计时、后台任务、会话锁定与 USB 热插拔。
-- BandLayout.cs 根据主任务栏、应用组和通知区域的位置计算显示范围，处理全屏、缩放和窄屏。TaskbarBand.cs 在通知区域左边呈现无边框的透明 WPF 窗口，支持浅色与深色外观、鼠标操作和读数提示。它不注入 Explorer，也不重排任务栏按钮。找不到合适位置时使用 NotifyIcon。
-- Model.cs 负责合并设备、去重、休眠状态、低电提醒、图标选择和本地设置。
-- View.cs、Badge.cs、CatalogView.cs 实现界面、数字图标和离线搜索。
-- HidTransport.cs 使用共享句柄和带超时的重叠 I/O。StandardHid.cs 只读取声明为 Battery Strength 的功能报告。
-- Bluetooth.cs 通过 Windows 设备属性获取系统已知的蓝牙电量。各品牌与接收器协议在独立 C# 文件中实现。
-- CatalogData.cs 是生成好的离线型号表。修改型号时可按需用 Node.js 执行 node tools/catalog.js 重新生成，普通构建不需要 Node.js。
-- MakeIcon.cs.txt 是制作多尺寸图标的辅助入口。源码已包含生成好的 PeriCell.ico。
-
-## 测试
-
-在 PowerShell 中执行 .\tests\test.ps1。脚本使用编译器生成临时测试程序，覆盖任务栏定位、多种屏幕缩放、空间不足、全屏边界、旧版配置升级、状态合并、休眠与断开、低电量提醒、图标、离线搜索、多组模拟硬件报文以及异常输入。测试时偏好文件使用 tests\bin\test-storage。离线测试不访问实际硬件。实机结果见使用说明与应用中的兼容查询，协议适配仍需对应设备验证。
-
-## 扩展适配器
-
-把读数添加到 ScanResult，参数依次为稳定标识、设备名、电量、是否充电、来源和类别。新适配器在 ScanResult.Poll 注册。按型号和用途页限定请求，在读写前检查报告长度、编号和接口。仅获取电量与身份状态，过滤过期状态、回显、异常值及离线标志。带缓存的读取使用 AddCached 保留时间。用测试帧验证正常、关机、超时和非法回复等情形。
-
-协议来源和第三方许可参阅同目录中的第三方说明及 Licenses 文件夹。
+- Program.cs 管理单实例、任务栏与托盘切换、会话、热插拔、定时和刷新任务。BandLayout.cs 计算主任务栏通知区左侧可用空间。TaskbarBand.cs 使用透明窗口，不注入 Explorer。全屏、位置不可靠或空间不足时会隐藏或回退到托盘。
+- Model.cs 合并设备状态和最近读数，管理低电提醒和设置。View.cs、CatalogView.cs、Badge.cs 提供面板、离线查询和数字图标。
+- 1.3 新增 SharedBoards.cs 与 WirelessKeys.cs，处理共用接收器、键盘型号码、唤醒满电复核和指定接口查询。LogitechLegacy.cs 仅在匹配的优联接口返回 1.x 标识时读取电池寄存器。MagicDevices.cs 通过指定的电量报告获取妙控设备状态。MoreMice.cs 提供额外的鼠标协议。
+- MoreAudio.cs 与 ReceiverAudio.cs 处理 USB 音频设备和指定接收器。缺失百分比但已确认供电时，ScanResult.AddPower 独立记录状态。界面会隐藏进度条，最低电量模式优先选择带数字的设备。测试样本覆盖短回包、命令回显、断开、型号混用和档位估算等情况。
+- HidTransport.cs 提供共享句柄、超时和可取消的重叠 I/O。StandardHid.cs 解析标准 Battery Strength。Logitech、Rongyuan、Razer、Asus、CompX、Extra、MoreKeys、Rapoo、Gamepads 和 Headsets 各负责相应来源。
+- HidProfiles.cs 解析标识符、HID 描述符与声明的报告，提供可回放的通信流程。ExtendedScan.cs 负责选择查询方式、过滤、退避和缓存。MoreProfiles.cs 及 profiles\Brands 包含扩展型号。AtkSerial.cs 仅匹配 N9 Pro / Ultra 对应 USB 串口。PassiveScan.cs 仅对允许的状态接口使用共享只读句柄，保留解析后的电量。
+- Bluetooth.cs 按设备容器合并已连接的蓝牙节点。BluetoothExtras.cs 读取标准 BLE 电池服务、兼容的已配对 RFCOMM 服务以及与设备地址相符的广播。profiles\Buds 和 BudsAdvert.cs 处理分耳状态和充电盒。未返回的部位不补值。
+- 新的品牌规则应核对已知 VID、PID、接口、报告 ID 和长度。仅监听上报的设备无需发送查询。不要向普通输入接口发送尝试性命令。遇到不一致的设备身份、命令回显、保留值或无效校验时应放弃读数。
+- 已适配的型号并未逐台验证。请参阅“使用说明.txt”与“第三方说明.txt”。改编的协议文件和测试均保留来源说明，授权文件在 Licenses 中。
 
 ## 许可说明
 
-第三方许可及署名保留在 `Licenses/` 与第三方说明中。仓库未额外声明 PeriGlance（原 PeriCell）原创部分的开源许可；请勿将第三方许可误当成整个项目的许可。
+第三方许可及署名见 Licenses 与第三方说明。仓库没有额外声明 PeriGlance 原创部分的开源许可，请勿将第三方许可误当成整个项目许可。

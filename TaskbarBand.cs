@@ -123,13 +123,13 @@ namespace PeriCell
         }
         static string LongValue(Reading d)
         {
-            if(d.Percent<0) return d.Name+"   "+d.Source;
-            return d.Name+"   "+d.Value+"\n"+d.Subtitle;
+            if(d.Percent<0 && !d.PowerOnly) return d.Name+"   "+d.Source;
+            return d.Name+"   "+d.Value+(d.HasParts?"\n"+d.PartsText:"")+"\n"+d.Subtitle;
         }
         internal static List<Reading> ForBand(MonitorState state)
         {
             var list=state.Targets();
-            if(state.Options.Mode=="separate" && state.Hardware.Count!=0)
+            if((state.Options.Mode=="separate" || state.Options.Mode=="gear") && state.Hardware.Count!=0)
             {
                 // Reserve matching mouse/keyboard positions before the first
                 // valid packet. An em dash is never treated as a battery level.
@@ -141,7 +141,7 @@ namespace PeriCell
                     {
                         var candidates=ModelRow.All.Where(r=>r.Ids.Contains(code) && (r.Kind=="鼠标" || r.Kind=="键盘")).ToList();
                         if(candidates.Count==0 || candidates.Any(r=>r.Kind!=category)) continue;
-                        list.RemoveAll(r=>!r.IsKeyOrMouse);
+                        list.RemoveAll(r=>!r.IsKeyOrMouse && !(state.Options.Mode=="gear" && r.Kind=="headset"));
                         list.Add(new Reading {Id="waiting-"+code,Kind=kind,Name=candidates.Count==1?candidates[0].Name:category,
                             Percent=-1,Lost=true,Source="暂未收到电量，唤醒设备后刷新"});
                         break;
@@ -151,8 +151,9 @@ namespace PeriCell
             if(list.Count==0)
             {
                 bool busy=state.Last==default(DateTime);
-                list.Add(new Reading{Id="empty",Kind="other",Name="外设电量",Percent=-1,Tier=busy?"…":"—",
-                    Source=busy?"正在读取":state.Options.Mode=="pin"?"固定的设备暂未响应":"点击查看检测详情"});
+                bool audio=state.Options.Mode=="audio";
+                list.Add(new Reading{Id="empty",Kind=audio?"headset":"other",Name=audio?"耳机和音箱":"外设电量",Percent=-1,Tier=busy?"…":"—",
+                    Source=busy?"正在读取":audio?"暂无音频设备电量":state.Options.Mode=="pin"?"固定的设备暂未响应":"点击查看检测详情"});
             }
             return list.OrderBy(d=>d.Kind=="mouse"?0:d.Kind=="keyboard"?1:2).ToList();
         }
@@ -161,17 +162,18 @@ namespace PeriCell
         {
             string normal=bright?"#1C2229":"#F5F8FB";
             string dim=bright?"#5C6472":"#ABB3C0";
-            string color=d.Lost || d.Percent<0 ? dim : normal;
+            string color=d.Lost || d.Percent<0 && !d.PowerOnly ? dim : normal;
             if(!d.Lost && d.Percent>=0 && d.Charging!=true && d.Percent<=Math.Max(10,state.Options.Low))
                 color=d.Percent<=10?(bright?"#B01925":"#FF8F88"):(bright?"#914200":"#FFCA72");
             string text=ShortValue(d);
             bool slim=tight || text.Length>=5;
-            double icon=stacked?15:slim?17:20;
-            double fontSize=stacked?12.0:slim?13:14.5;
+            bool small=!stacked && cellWidth<60;
+            double icon=stacked || small?15:slim?17:20;
+            double fontSize=stacked?12.0:small?12.5:slim?13:14.5;
             var line=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,
                 VerticalAlignment=VerticalAlignment.Center};
             var figure=new Grid{Width=icon,Height=icon,VerticalAlignment=VerticalAlignment.Center};
-            figure.Children.Add(art.Icon(d.Kind,icon,color,stacked?1.9:1.75));
+            figure.Children.Add(art.Icon(d.Glyph,icon,color,stacked?1.9:1.75));
             if(d.Charging==true && !d.Lost)
             {
                 var lightning=art.Icon("bolt",11,bright?"#08794F":"#68EDAF",1.4);
@@ -181,7 +183,7 @@ namespace PeriCell
             }
             line.Children.Add(figure);
             var label=Text(text,fontSize,color,true);
-            label.Margin=new Thickness(stacked || tight?4:5,0,0,0);
+            label.Margin=new Thickness(small?3:stacked || tight?4:5,0,0,0);
             if(d.Lost && d.Percent>=0) label.Text="~"+label.Text.TrimStart('≈');
             if(label.Text.Length>=5) label.FontSize=stacked?11:12.5;
             if(d.Percent<0 && d.Tier==null) label.Width=stacked?25:30;

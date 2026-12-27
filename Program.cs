@@ -18,8 +18,8 @@ using Drawing=System.Drawing;
 [assembly: AssemblyTitle("PeriCell 外设电量")]
 [assembly: AssemblyProduct("PeriCell")]
 [assembly: AssemblyDescription("任务栏键鼠、耳机与蓝牙设备电量监视器")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace PeriCell
 {
@@ -206,6 +206,7 @@ namespace PeriCell
             if(alertIcon!=null && now>=alertUntil) {alertIcon.Dispose();alertIcon=null;}
             PositionBand();
             if(signal.WaitOne(0)) Open("home");
+            if(!state.Busy && PassiveScan.Update(state))PresentReadings();
             if(waitingForActivity && !state.Busy && IdleMs()<1800 && (now-lastFastRetry).TotalSeconds>15)
             {
                 waitingForActivity=false;
@@ -232,8 +233,9 @@ namespace PeriCell
             queuedScan=DateTime.MaxValue;
             if(window.IsVisible && view.Page=="home") Repaint();
             bool only=state.Options.OnlyKeys;
+            bool split=state.Options.EarbudDetails;
             Task.Run(delegate {
-                try {return ScanResult.Poll(manual,only);}
+                try {return ScanResult.Poll(manual,only,split);}
                 catch(Exception ex) {
                     var bad=new ScanResult(); bad.Note("本次检测未能完成（"+ex.GetType().Name+"）"); return bad;
                 }
@@ -243,32 +245,38 @@ namespace PeriCell
                     if(ending) return;
                     state.Busy=false;
                     nextRead=DateTime.UtcNow.AddSeconds(state.Options.Seconds);
+                    if(state.Options.OnlyKeys!=only || state.Options.EarbudDetails!=split) {Refresh(false);return;}
                     state.Merge(t.Result);
+                    if(t.Result.ConfirmSoon)queuedScan=DateTime.UtcNow.AddMilliseconds(2200);
                     waitingForActivity=IdleMs()>3000 && (state.Items.Any(x=>x.IsKeyOrMouse && x.Lost) ||
                         state.Notes.Any(x=>x.Contains("休眠") || x.Contains("唤醒")));
-                    DrawIcons();
-                    if(window.IsVisible && (view.Page=="home" || view.Page=="details")) Repaint();
-                    var alerts=state.NewAlerts();
-                    if(!locked && alerts.Count>0)
-                    {
-                        var text=String.Join("\n",alerts.Take(5).Select(d=>d.Name+"  "+d.Value));
-                        Forms.NotifyIcon notify;
-                        if(slots.Count>0) notify=slots[0].Icon;
-                        else {
-                            if(alertIcon==null) {
-                                alertIcon=new TraySlot();
-                                alertIcon.Icon.BalloonTipClicked+=delegate {Open("home");};
-                                alertIcon.Icon.MouseClick+=delegate {Open("home");};
-                            }
-                            alertIcon.Set(alerts[0],text,state.Options.Low);
-                            alertUntil=DateTime.UtcNow.AddSeconds(10);
-                            notify=alertIcon.Icon;
-                        }
-                        notify.ShowBalloonTip(6000,"外设电量偏低",text,Forms.ToolTipIcon.Warning);
-                    }
+                    PresentReadings();
                     if(pendingManual) {pendingManual=false;Refresh(true);}
                 }));
             },TaskScheduler.Default);
+        }
+        void PresentReadings()
+        {
+            DrawIcons();
+            if(window.IsVisible && (view.Page=="home" || view.Page=="details")) Repaint();
+            var alerts=state.NewAlerts();
+            if(!locked && alerts.Count>0)
+            {
+                var text=String.Join("\n",alerts.Take(5).Select(d=>d.Name+"  "+d.Value));
+                Forms.NotifyIcon notify;
+                if(slots.Count>0) notify=slots[0].Icon;
+                else {
+                    if(alertIcon==null) {
+                        alertIcon=new TraySlot();
+                        alertIcon.Icon.BalloonTipClicked+=delegate {Open("home");};
+                        alertIcon.Icon.MouseClick+=delegate {Open("home");};
+                    }
+                    alertIcon.Set(alerts[0],text,state.Options.Low);
+                    alertUntil=DateTime.UtcNow.AddSeconds(10);
+                    notify=alertIcon.Icon;
+                }
+                notify.ShowBalloonTip(6000,"外设电量偏低",text,Forms.ToolTipIcon.Warning);
+            }
         }
         void BandAction(string action)
         {
@@ -324,7 +332,7 @@ namespace PeriCell
             for(int i=0;i<count;i++)
             {
                 Reading d=list.Count==0?null:list[i];
-                string tip;
+                    string tip;
                 if(d==null) tip=state.Last==default(DateTime)?"正在查找外设…":state.Options.Mode=="pin"?"固定的设备暂无读数，单击查看其他设备":"暂无可用电量，单击查看详情";
                 else
                 {
@@ -338,6 +346,7 @@ namespace PeriCell
                             tip+=extra;
                         }
                 }
+                if(d!=null && d.HasParts)tip=d.Name+"  "+d.Value+"\n"+d.PartsText;
                 slots[i].Set(d,tip,state.Options.Low);
             }
         }
@@ -414,12 +423,25 @@ namespace PeriCell
                 bool pin=action.StartsWith("pin:");
                 opt.Pinned=pin?action.Substring(4):"";
                 opt.Mode=pin?"pin":action.Substring(5);
+                if(opt.OnlyKeys && (opt.Mode=="audio" || opt.Mode=="gear")){
+                    opt.OnlyKeys=false;queuedScan=DateTime.UtcNow;
+                }
                 state.Position=0;
                 nextRotate=DateTime.UtcNow.AddSeconds(5);
                 view.Page="home"; save=true;
             }
+            if(action=="earbuds"){
+                opt.EarbudDetails=!opt.EarbudDetails;
+                if(!opt.EarbudDetails) {
+                    state.Items.RemoveAll(r=>r.Id.StartsWith("bt-",StringComparison.Ordinal) &&
+                        r.Kind=="headset" && r.HasParts && r.Source!="Windows 蓝牙");
+                    foreach(var entry in state.Items.Where(r=>r.Kind=="headset" && r.Id.StartsWith("bt-",StringComparison.Ordinal)))entry.Parts=null;
+                }
+                save=true;queuedScan=DateTime.UtcNow;
+            }
             if(action=="filter") {
                 opt.OnlyKeys=!opt.OnlyKeys;
+                if(opt.OnlyKeys && opt.Mode=="audio")opt.Mode="separate";
                 if(opt.OnlyKeys && opt.Mode=="pin" && !state.Visible.Any(d=>d.Id==opt.Pinned))
                 {opt.Pinned=""; opt.Mode="separate";}
                 save=true; queuedScan=DateTime.UtcNow;
@@ -442,6 +464,7 @@ namespace PeriCell
         public void Dispose()
         {
             ending=true; timer.Stop();
+            PassiveScan.Shutdown();
             SystemEvents.PowerModeChanged-=PowerChange;
             SystemEvents.SessionSwitch-=SessionChange;
             if(source!=null && !source.IsDisposed) source.RemoveHook(Messages);

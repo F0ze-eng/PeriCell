@@ -4,8 +4,8 @@ using System.Text;
 
 namespace PeriCell
 {
-    // HID++ 2.0. We use only the vendor-defined long report collection and
-    // never alter receiver settings or subscribe to device events.
+    // HID++ 2.0 uses the vendor-defined long report collection. Separate
+    // read-only 1.x fallback only for the matching Unifying short collection.
     internal static class Logitech
     {
         private static bool IsLongReport(string path)
@@ -17,6 +17,7 @@ namespace PeriCell
         private sealed class Channel : IDisposable
         {
             readonly HidTransport io;
+            public HidTransport Primary {get{return io;}}
             readonly Stopwatch elapsed = Stopwatch.StartNew();
             int sequence;
             public int Slot;
@@ -185,7 +186,7 @@ namespace PeriCell
             {
                 // LIGHTSPEED receivers can be shared by a mouse and keyboard.
                 case "C539": case "C53A": case "C53D": case "C53F": case "C541":
-                case "C543": case "C545": case "C547": case "C54D":
+                case "C543": case "C545": case "C547": case "C54D": case "C54F":
                     return new int[] { 1, 2 };
                 // Unifying and Bolt
                 case "C52B": case "C532": case "C548":
@@ -213,18 +214,21 @@ namespace PeriCell
                 {
                     if (!c.IsOpen) { result.Note("罗技 " + pid + " 的 HID++ 接口无法打开"); continue; }
                     bool found = false;
+                    var failed=new System.Collections.Generic.List<int>();
+                    string prefix="logi-"+token.ToString("X8")+"-";
                     foreach (int slot in Slots(pid))
                     {
                         c.Slot = slot;
                         Reading value = Battery(c);
-                        if (value == null) continue;
+                        if (value == null) {failed.Add(slot);continue;}
                         string kind;
                         string name = Name(c, pid, out kind);
-                        result.Add("logi-" + token.ToString("X8") + "-" + slot, name,
+                        result.Add(prefix + slot, name,
                             value.Percent, value.Charging, value.Source, kind);
                         found = true;
                     }
-                    if (!found) result.Note("罗技 " + pid + " 未返回电量，设备可能在休眠或不支持 HID++ 2.0");
+                    found|=LogitechLegacy.Fallback(result,path,c.Primary,pid,prefix,failed);
+                    if (!found) result.Note("罗技 " + pid + " 未返回电量，请唤醒设备后刷新。");
                 }
             }
         }

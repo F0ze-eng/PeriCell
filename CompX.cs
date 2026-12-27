@@ -20,6 +20,7 @@ namespace PeriCell
         sealed class Reading
         {
             public int Level;
+            public string Model;
             public bool? Charging;
             public DateTime Seen;
             public Reading(int level, bool? charging) { Level = level; Charging = charging; Seen = DateTime.Now; }
@@ -83,6 +84,9 @@ namespace PeriCell
             Register(Protocol.Linked, "Dareu A950 Wing", "260D", "1154");
             Register(Protocol.Oem, "Dareu A950 Wing", "260D", "1196");
             Register(Protocol.Linked, "HECATE G5M PRO", "35BB", "D3FB");
+            Register(Protocol.Oem, "HECATE G2M PRO", "35BB", "D011");
+            Register(Protocol.Oem, "HECATE G5M Pro", "35BB", "D013");
+            Register(Protocol.Oem, "HECATE G5M Ultra", "35BB", "D017");
             Register(Protocol.Linked, "CHERRY XTRFY", "046A", "0330");
             Register(Protocol.Linked, "Hitscan Hyperlight", "3770", "0200 0300");
             Register(Protocol.Oem, "Hitscan Hyperlight", "3770", "0100");
@@ -231,6 +235,10 @@ namespace PeriCell
                         ushort[] c = HidTransport.Caps(path);
                         Protocol type = spec.Type;
                         if (!Fits(type, c)) continue;
+                        if(type==Protocol.By && SharedBoards.Supported(id)){
+                            var shape=HidTransport.Inspect(path);
+                            if(!shape.HasValue || !SharedBoards.CanUse(shape.Value))continue;
+                        }
                         string product = HidTransport.Product(path) ?? "";
                         if (type == Protocol.Aula && (product != "AULA-8K Dongle" || path.IndexOf("&mi_01",StringComparison.OrdinalIgnoreCase) < 0)) continue;
                         string name = type == Protocol.Evision ? Board(id, product, c[2]) : Label(spec, product);
@@ -239,19 +247,24 @@ namespace PeriCell
                             type == Protocol.BitMouse ? "ATK HID" : type == Protocol.MHub2 || type == Protocol.MHub3 || type == Protocol.K87 ? "MCHOSE HID" : "CompX HID";
                         int minutes = type == Protocol.By ? 5 : (type == Protocol.Evision || type == Protocol.K87) ? 35 : 0;
                         string kind = minutes > 0 ? "keyboard" : "mouse";
+                        ExtendedScan.Track(result,id);
+                        HidTransport.Handled(path);
                         int index;
                         seen.TryGetValue(id, out index);
                         seen[id] = index + 1;
                         string key = "cx:" + id;
-                        if (index > 0) { key += ":" + (index + 1); name += " #" + (index + 1); }
+                        string suffix=index>0?" #"+(index+1):"";
+                        if (index > 0) { key += ":" + (index + 1); name += suffix; }
                         Reading battery;
                         // Queries may keep these boards awake. Return the last actual timestamp
                         // while the receiver remains connected, unless the user requested a scan.
                         if (!result.Manual && minutes > 0 && Cache.TryGetValue(path, out battery) &&
                             DateTime.Now >= battery.Seen && DateTime.Now < battery.Seen.AddMinutes(battery.Level < 0 ? 5 : minutes))
                         {
-                            if (battery.Level >= 0)
-                                result.AddCached(key, name, battery.Level, battery.Charging, source, kind, battery.Seen);
+                            if (battery.Level >= 0){
+                                result.AddCached(key, battery.Model==null?name:battery.Model+suffix, battery.Level, battery.Charging, source, kind, battery.Seen);
+                                result.ReportedUsb.Add(id);
+                            }
                             else result.Note(name + " 正在休眠或未返回电量");
                             continue;
                         }
@@ -263,7 +276,8 @@ namespace PeriCell
                         }
                         if (minutes > 0) Cache[path] = battery ?? new Reading(-1, null);
                         if (battery == null) { result.Note(name + " 正在休眠或未返回有效电量"); continue; }
-                        result.Add(key, name, battery.Level, battery.Charging, source, kind);
+                        result.Add(key, battery.Model==null?name:battery.Model+suffix, battery.Level, battery.Charging, source, kind);
+                        result.ReportedUsb.Add(id);
                     }
                     catch (Exception e) { result.Note("读取 " + id + " 失败 (" + e.GetType().Name + ")"); }
                 }
@@ -310,6 +324,12 @@ namespace PeriCell
                     var power = Oem(hid, 4);
                     return power == null ? null : ReadLevel(power[6], power[5] > 1 ? (bool?)(power[7] != 0) : null);
                 case Protocol.By:
+                    if(SharedBoards.Supported(id)){
+                        hid.FlushInput();
+                        var response=SharedBoards.Read(id,(frame,ms,valid)=>Ask(hid,20,frame,ms,valid));
+                        if(response is {Percent:int boardLevel} b)return new Reading(boardLevel,b.Charging){Model=b.Model};
+                        return null;
+                    }
                     var command = new byte[20];
                     command[0] = 0x13; command[1] = 0x4A; command[2] = 1; command[19] = 0x5E;
                     var kb = Ask(hid, 20, command, 2400, r => r[0] == 0x13 && (r[1] & 0x7F) == 0x4A && r[2] == 1 && r[3] == 0 && r[5] > 0 && r[5] <= 100);

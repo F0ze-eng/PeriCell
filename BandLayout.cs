@@ -39,7 +39,14 @@ namespace PeriCell
             int more=(int)Math.Ceiling(32*scale);
             int w=0,h=Math.Min(bar.Height-(int)Math.Ceiling(4*scale),(int)Math.Round(36*scale));
             if(space<compact) return p;
-            if(items==2 && space<compact*2 && bar.Height>=38*scale)
+            // On a 48px taskbar the requested strip left of the notification
+            // area fits a mouse, keyboard and headset in three 55px cells.
+            int trio=(int)Math.Round(165*scale);
+            if(items==3 && space>=trio)
+            {
+                p.Shown=3;w=trio;
+            }
+            else if(items==2 && space<compact*2 && bar.Height>=38*scale)
             {
                 p.Stack=true; p.Shown=2; w=Math.Min(space,slot);
                 h=Math.Min(bar.Height-2,(int)Math.Round(40*scale));

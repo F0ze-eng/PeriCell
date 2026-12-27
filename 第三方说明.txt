@@ -1,4 +1,4 @@
-﻿PeriCell 1.1   适配资料与第三方组件
+﻿PeriCell 1.3   适配资料与第三方组件
 
 本程序按 USB 产品编号、接口能力与回包格式选择适配器。品牌和型号名称仅用于识别设备。
 型号表还包含接收器和配对设备的编号，记录数不代表已实测设备数。
@@ -11,11 +11,31 @@ Copyright (c) 2026 qu1ncky. MIT 许可见 Licenses\BatteryTray-MIT.txt。
 使用 C# 和 Windows 原生 API 实现。相关文件在 src/providers 下，包括
 razer_peripheral.rs、oem_mouse.rs、aula_mchose.rs、steelseries.rs、rongyuan.rs、
 playstation.rs 以及 devices 下的 asus.rs、corsair.rs、passive_mice.rs、
-mice_platforms.rs、compx_page.rs 和 keyboards.rs。
+mice_platforms.rs、compx_page.rs、keyboards.rs、usb_headsets.rs、hyperx.rs 和
+mice_brands.rs。1.3 还参考了 xenta.rs、logitech.rs 及 apple_keyboard.rs。
 
 BrimDeck   https://github.com/MoFeng2223/BrimDeck
-参考 RongyuanStatus、Dareu 和 Keychron 中的设备识别与通信格式说明。
-许可文本随附于 Licenses\BrimDeck-Apache-2.0.txt。程序未链接该项目的二进制代码。
+本版在 Apache License 2.0 下使用并改编其 BrimDeck.Core 的设备协议、型号表及部分测试。
+相关文件包括 BrandFamilies、Brands、Buds、BudsAdvert、BudsLink、Checksums、
+DeviceProtocols 中选取的状态读取和编解码逻辑，以及 tests\profiles 下的报文样例。
+已调整命名、集合、运行库和测试入口以兼容 .NET Framework 4.8，并使用 PeriCell 的
+设备发现、通信、缓存、界面和设置。改动文件顶部标有来源。作者及上游依赖声明参见
+Licenses\BrimDeck-ThirdPartyNotices.txt。完整许可见 Licenses\BrimDeck-Apache-2.0.txt。
+上游软件的完整说明还列有未在 PeriCell 使用的其他功能和组件。
+
+本版还独立实现了若干接收器查询。以下资料用于核对硬件编号、接口描述、设备回包
+字节含义及已知固件差异。程序不调用以下项目，也未包含以下项目的源文件或二进制文件。
+
+Wireless-Device-Battery-Monitor 的设备表、西伯利亚 K03S 记录、漫步者及狼蛛设备记录
+https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/blob/main/README.md
+https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/blob/main/docs/xiberia-k03s.md
+https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/tree/main/src/drivers
+涉及 known_receivers、headset_chips、hub_5565_headsets、mchose_v9pro、hecate_mojhon、
+hecate_g5m_pro、ajazz_aula_receivers 中说明的设备行为及 MyFinder #1158 的 F99 MAX 记录。
+本程序按本机 HID 描述符选择查询方式。不同固件的实际响应可能不同。
+
+Solaar 的 Logitech HID++ 1.x 设备类型和接收器信息字段
+https://github.com/pwr-Solaar/Solaar/tree/master/lib/logitech_receiver
 
 VGN 官方网页驱动   https://hub.vgnlab.com/
 达尔优网页驱动   https://dr.dareu.com/
@@ -36,6 +56,11 @@ https://learn.microsoft.com/windows-hardware/drivers/ddi/hidpi/nf-hidpi-hidp_get
 https://learn.microsoft.com/windows-hardware/drivers/ddi/hidpi/nf-hidpi-hidp_getusagevalue
 https://learn.microsoft.com/windows/win32/api/xinput/ns-xinput-xinput_battery_information
 USB HID Usage Tables   https://usb.org/sites/default/files/hut1_2.pdf
+Windows 蓝牙服务
+https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.genericattributeprofile
+https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.rfcomm
+Google Fast Pair
+https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream
 
 3. 可选 USB 无线耳机组件
 
@@ -43,3 +68,15 @@ HeadsetControl 4.4.0   https://github.com/Sapd/HeadsetControl/releases/tag/4.4.0
 便携包内提供独立的原版命令行程序。PeriCell 会先核对文件 SHA-256，仅在检测到匹配的
 设备编号时以独立进程查询电量，通过 JSON 接收结果。对应版本的源码、许可和依赖说明
 在 HeadsetControl 文件夹中，详情见 HeadsetControl\README.txt。
+
+4. 构建工具与运行库
+
+Microsoft.Net.Compilers.Toolset 4.14.0
+https://www.nuget.org/packages/Microsoft.Net.Compilers.Toolset/4.14.0
+https://github.com/dotnet/roslyn/tree/8edf7bcd4f1594c3d68a6a567469f41dbd33dd1b
+源码包携带离线编译所需的文件。主程序中嵌入了此工具包的 System.Memory、
+System.Buffers、System.Numerics.Vectors 和 System.Runtime.CompilerServices.Unsafe。
+Copyright (c) Microsoft Corporation. All rights reserved.
+Copyright (c) .NET Foundation and Contributors.
+许可及声明见 Licenses\Roslyn-MIT.txt、Licenses\DotNet-Runtime-MIT.txt
+和 Licenses\Microsoft-ThirdPartyNotices.rtf。

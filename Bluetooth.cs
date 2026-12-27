@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Linq;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace PeriCell
 {
-    // The Bluetooth stack owns the connection and refreshes these properties. We never
-    // request discovery, pairing, or a GATT connection (which could wake a device).
+    // Start with the OS inventory. Only currently connected device identities can
+    // reach a supplementary reader. Never start discovery, pairing or reconnection.
     internal static class Bluetooth
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -49,11 +52,14 @@ namespace PeriCell
 
         // A root identifies a paired physical device. HFP and other profiles often
         // carry the battery property on a separate node in that same container.
-        private sealed class Device
+        internal sealed class Device
         {
             public string Name = "蓝牙设备", Kind = "other";
             public bool Online;
             public int Level = -1, Rank = -1;
+            public ulong Classic,Le;
+            public bool StandardService;
+            public string Id;
         }
 
         private static int Read(IntPtr set, ref DeviceInfo node, Key key, byte[] data, uint expectedType)
@@ -72,18 +78,19 @@ namespace PeriCell
                 .Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
         }
 
-        private static string Classify(string text)
+        internal static string Classify(string text)
         {
             string s = text.ToLowerInvariant();
+            if(s.Contains(".phone") || s.Contains("smartphone") || s.Contains("iphone") || s.Contains("手机"))return "phone";
             if (s.Contains("headphone") || s.Contains("headset") || s.Contains("buds") ||
                 s.Contains("airpods") || s.Contains("earphone") || s.Contains("耳机") ||
-                s.Contains("耳麦") || s.Contains("hands-free")) return "headset";
-            if (s.Contains("mouse") || s.Contains("trackball") || s.Contains("鼠标")) return "mouse";
+                s.Contains("耳麦") || s.Contains("hands-free") || s.Contains("耳塞") || s.Contains("headphones") ||
+                Regex.IsMatch(s,@"\btws\b|\bfree(clip|arc|lace)|\benco[\s_-]|airdots|openwear|earbuds|flipbuds|蓝牙耳|耳挂|头戴式|(?:^|\s)(wf|wh|wi)-[a-z0-9]|linkbuds|ult wear|nothing ear|cmf (ear|neckband)|earfun|soundcore liberty|shokz|airconduction|韶音|骨传导")) return "headset";
+            if(s.Contains("speaker") || s.Contains("音箱") || s.Contains("音响"))return "speaker";
+            if (s.Contains("mouse") || s.Contains("trackball") || s.Contains("鼠标") || s.Contains("trackpad") || s.Contains("触控板")) return "mouse";
             if (s.Contains("keyboard") || s.Contains("键盘")) return "keyboard";
             if (s.Contains("controller") || s.Contains("gamepad") || s.Contains("joystick") ||
                 s.Contains("dualsense") || s.Contains("xbox") || s.Contains("手柄")) return "gamepad";
-            if (s.Contains(".phone") || s.Contains("smartphone") || s.Contains("iphone") || s.Contains("手机"))
-                return "phone";
             return "other";
         }
 
@@ -109,19 +116,26 @@ namespace PeriCell
                         || path.StartsWith(@"BTHLE\DEV_", StringComparison.OrdinalIgnoreCase);
 
                     int percent = Read(set, ref node, Battery, bytes, 3) == 1 && bytes[0] <= 100 ? bytes[0] : -1;
-                    if (!root && percent < 0) continue;
+                    bool bas=path.IndexOf("0000180f-0000-1000-8000-00805f9b34fb",StringComparison.OrdinalIgnoreCase)>=0;
+                    if (!root && percent < 0 && !bas) continue;
                     Device device;
-                    if (!devices.TryGetValue(key, out device)) devices[key] = device = new Device();
+                    if (!devices.TryGetValue(key, out device)) devices[key] = device = new Device{ Id="bt-"+key.ToString("N") };
+                    if(bas)device.StandardService=true;
                     if (root)
                     {
                         // DIGCF_PRESENT includes many disconnected but paired devices.
                         if (Read(set, ref node, Flags, bytes, 7) != 4 ||
                             (BitConverter.ToUInt32(bytes, 0) & (Connected | LeConnected)) == 0) continue;
                         device.Online = true;
+                        var match=Regex.Match(path,@"\\DEV_([0-9A-Fa-f]{12})(?:\\|$)",RegexOptions.IgnoreCase);
+                        if(match.Success && ulong.TryParse(match.Groups[1].Value,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out ulong address)){
+                            if(bus=="BTHENUM")device.Classic=address;
+                            if(bus=="BTHLE")device.Le=address;
+                        }
                         string name = ReadText(set, ref node, Name, bytes, 18);
                         if (name.Length > 0) device.Name = name;
                         string kind = Classify(ReadText(set, ref node, Category, bytes, 0x2012) + " " + name);
-                        if (kind != "other") device.Kind = kind;
+                        if (kind != "other" && device.Kind!="phone") device.Kind = kind;
                     }
                     else if (device.Kind == "other")
                     {
@@ -144,15 +158,20 @@ namespace PeriCell
             foreach (string bus in new[] { "BTHENUM", "BTHLE", "BTHLEDEVICE", "BTHHFENUM" })
                 Collect(bus, devices);
             int online = 0;
+            var active=devices.Values.Where(d=>d.Online).ToList();
+            Dictionary<string,BluetoothExtras.Measurement> extra;
+            try { extra=BluetoothExtras.Supplement(active,result.EarbudDetails,result.Manual,result.OnlyKeys); }
+            catch { extra=new Dictionary<string,BluetoothExtras.Measurement>(); }
             foreach (KeyValuePair<Guid, Device> entry in devices)
             {
                 Device d = entry.Value;
                 if (!d.Online) continue;
                 ++online;
+                if(extra.TryGetValue(d.Id,out var reading) && reading.Append(d,result))continue;
                 if (d.Level < 0)
                     result.Note(d.Name + " 已连接，Windows 未提供蓝牙电量。");
                 else
-                    result.Add("bt-" + entry.Key.ToString("N"), d.Name, d.Level, null, "Windows 蓝牙", d.Kind);
+                    result.Add(d.Id, d.Name, d.Level, null, "Windows 蓝牙", d.Kind);
             }
             if (online == 0) result.Note("Windows 未检测到已连接的蓝牙外设。");
         }

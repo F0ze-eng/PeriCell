@@ -1,14 +1,11 @@
 $ErrorActionPreference='Stop'
-$fx=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
-$compiler=Join-Path $fx 'csc.exe'
-$wpf=Join-Path $fx 'WPF'
-$libs=@("/r:System.Web.Extensions.dll","/r:System.Drawing.dll","/r:System.Windows.Forms.dll","/r:System.Xaml.dll","/r:$wpf\PresentationCore.dll","/r:$wpf\PresentationFramework.dll","/r:$wpf\WindowsBase.dll")
-$opts=@('/nologo','/utf8output','/codepage:65001','/define:TESTS','/define:MOCK','/target:exe','/platform:x64')
+. "$PSScriptRoot\..\tools\compile.ps1"
+$opts=$PeriFlags+@('/define:TESTS','/define:MOCK','/target:exe')
 function Invoke-OfflineSuite([string]$name,[string[]]$sources,[string]$main){
-    $options=$opts+$libs
+    $options=$opts
     if($main){$options+="/main:$main"}
     $dest=Join-Path $PSScriptRoot "bin\$name.exe"
-    & $compiler @options "/out:$dest" @sources
+    & $PeriCompiler @options "/out:$dest" @sources
     if ($LASTEXITCODE -ne 0) {throw "Cannot build $name"}
     & $dest
     if ($LASTEXITCODE -ne 0) {throw "Failed suite $name"}
@@ -17,9 +14,13 @@ function Invoke-OfflineSuite([string]$name,[string[]]$sources,[string]$main){
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try{
     $null=New-Item -ItemType Directory -Path tests\bin -Force
-    Invoke-OfflineSuite State @('*.cs','tests\StateChecks.cs') 'StateChecks'
-    Invoke-OfflineSuite Mouse @('*.cs','tests\MouseChecks.cs') 'PeriCell.Smoke'
-    Invoke-OfflineSuite CompX @('CompX.cs','tests\CompXChecks.cs') ''
+    Invoke-OfflineSuite State ($PeriSources+@('tests\StateChecks.cs')) 'StateChecks'
+    Invoke-OfflineSuite Mouse ($PeriSources+@('tests\MouseChecks.cs')) 'PeriCell.Smoke'
+    Invoke-OfflineSuite Profiles ($PeriSources+@('tests\ProfileChecks.cs','tests\profiles\*.cs')) 'ProfileChecks'
+    Invoke-OfflineSuite Audio ($PeriSources+@('tests\AudioChecks.cs')) 'AudioChecks'
+    Invoke-OfflineSuite Inputs ($PeriSources+@('tests\InputChecks.cs')) 'InputChecks'
+    Invoke-OfflineSuite Support ($PeriSources+@('tests\SupportChecks.cs')) 'SupportChecks'
+    Invoke-OfflineSuite CompX @('CompX.cs','SharedBoards.cs','RuntimeFiles.cs','profiles\*.cs','profiles\Brands\*.cs','profiles\Buds\*.cs','tests\CompXChecks.cs') ''
     Invoke-OfflineSuite Asus @('Asus.cs','tests\AsusChecks.cs','tests\AsusMock.cs') ''
     Invoke-OfflineSuite More @('Extra.cs','tests\ExtraChecks.cs','tests\ExtraMock.cs') ''
     Invoke-OfflineSuite Receivers @('MoreKeys.cs','Rongyuan.cs','tests\ReceiverChecks.cs') ''

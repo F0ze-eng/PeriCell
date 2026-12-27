@@ -41,7 +41,7 @@ namespace PeriCell
             if (!File.Exists(exe)) { result.Note("未安装 USB 耳机组件 HeadsetControl"); return; }
             try
             {
-                if (!NeedsScan(dir)) { result.Note("未找到支持的 USB 耳机接收器"); return; }
+                if (!NeedsScan(dir)) return;
                 // Keep a read-only handle while starting the verified, unmodified helper.
                 using (var file = File.Open(exe, FileMode.Open, FileAccess.Read, FileShare.Read))
                 using (var sha = SHA256.Create())
@@ -100,7 +100,6 @@ namespace PeriCell
             var root = new JavaScriptSerializer().Deserialize<Reply>(text);
             if (root == null || root.devices == null || root.devices.Length == 0)
             {
-                result.Note("USB 耳机组件未识别到兼容设备");
                 return;
             }
             var seen = new Dictionary<string, int>();
@@ -127,6 +126,12 @@ namespace PeriCell
                     continue;
                 }
                 result.Add(key, name, percent, charging, "HeadsetControl", "headset");
+                if(d.id_vendor!=null && d.id_product!=null){
+                    var code=(d.id_vendor+":"+d.id_product).ToUpperInvariant().Replace("0X","");
+                    if(Regex.IsMatch(code,"^[0-9A-F]{4}:[0-9A-F]{4}$")){
+                        result.ReportedUsb.Add(code); ExtendedScan.Track(result,code);
+                    }
+                }
             }
         }
     }
