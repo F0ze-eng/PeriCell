@@ -1,10 +1,14 @@
-# PeriCell
+# PeriGlance
+
+**Formerly PeriCell · 原名 PeriCell**
+
+PeriGlance — All your peripheral batteries at a glance.
 
 为 Windows 10 / 11 x64 编写的中文任务栏外设电量工具，可查看兼容的鼠标、键盘、耳机、音箱、手柄和蓝牙设备电量。
 
 ## 下载与快速开始
 
-- [下载最新版 Windows x64 便携包（v1.2）](../../releases/latest)。在 Assets 中下载 `PeriCell-1.2-Windows-x64.zip`。
+- [下载最新版 Windows x64 便携包（v1.2）](../../releases/latest)。在 Assets 中下载 `PeriCell-1.2-Windows-x64.zip`（更名前的原始发布文件）。
 - 完整解压后双击 `PeriCell.exe`；升级前请先退出旧版。
 - 支持 Windows 10 / 11 x64（.NET Framework 4.8），无需安装或管理员权限。主程序未经数字签名。
 - 完整使用说明、第三方组件及许可证随下载包提供。实际读数取决于设备型号和连接方式。
@@ -14,7 +18,7 @@
 - **v1.2（2026-12-27）**：默认显示键鼠和耳机；增加“仅耳机和音箱”显示选项，支持兼容蓝牙耳机分项电量及充电盒显示；扩充外设适配及第三方许可说明。
 - **[v1.1（2026-12-27）](../../releases/tag/v1.1)**：历史版本，保留原发布包、源码和校验信息，支持外设电量、低电量提醒、手动刷新及托盘模式。
 
-> 版本说明：v1.2 当前发布的是 Windows 便携程序包。仓库中的 PeriCell C# 源码、构建脚本、测试和技术说明仍对应 v1.1；v1.2 源码待同步。GitHub 自动生成的 Source code 压缩包不包含 v1.2 对应源码。
+> 版本说明：v1.2 当前发布的是 Windows 便携程序包。仓库中的 C# 源码（旧名 PeriCell）、构建脚本、测试和技术说明仍对应 v1.1；v1.2 源码待同步。GitHub 自动生成的 Source code 压缩包不包含 v1.2 对应源码。
 
 ## v1.1 源码说明
 
@@ -49,4 +53,4 @@
 
 ## 许可说明
 
-第三方许可及署名保留在 `Licenses/` 与第三方说明中。仓库未额外声明 PeriCell 原创部分的开源许可；请勿将第三方许可误当成整个项目的许可。
+第三方许可及署名保留在 `Licenses/` 与第三方说明中。仓库未额外声明 PeriGlance（原 PeriCell）原创部分的开源许可；请勿将第三方许可误当成整个项目的许可。
