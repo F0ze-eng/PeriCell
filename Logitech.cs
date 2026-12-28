@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Text;
+using System.Collections.Generic;
 
 namespace PeriCell
 {
@@ -13,23 +14,37 @@ namespace PeriCell
             ushort[] caps = HidTransport.Caps(path);
             return caps != null && caps[1] == 0xff00 && caps[0] == 2 && caps[2] == 20 && caps[3] == 20;
         }
+        internal static bool MatchesRealtime(string pair,string path)
+        {
+            return pair.StartsWith("046DC5",StringComparison.Ordinal) && IsLongReport(path);
+        }
+
+        // An idle LIGHTSPEED receiver can take almost a second to reply to
+        // the very first root lookup (measured on 046D:C54D). Allow that one
+        // request to complete without retransmitting or displaying old data.
+        internal static int Deadline(int now,int sequence,bool lightspeed)
+        {
+            int budget=sequence==0?(lightspeed?1550:510):260;
+            return Math.Min(2800,now+budget);
+        }
 
         private sealed class Channel : IDisposable
         {
             readonly HidTransport io;
             public HidTransport Primary {get{return io;}}
             readonly Stopwatch elapsed = Stopwatch.StartNew();
+            readonly bool lightspeed;
             int sequence;
             public int Slot;
             public bool IsOpen { get { return io.IsOpen; } }
-            public Channel(string path) { io = new HidTransport(path); }
+            public Channel(string path,bool lightspeed) { this.lightspeed=lightspeed;io = new HidTransport(path); }
             public void Dispose() { io.Dispose(); }
 
             public byte[] Ask(int feature, int fn, int p0 = 0, int p1 = 0)
             {
                 int now = (int)elapsed.ElapsedMilliseconds;
-                // Waking receivers need longer for the first slot.
-                int deadline = Math.Min(2800, now + (sequence == 0 ? 510 : 260));
+                int deadline = Deadline(now,sequence,lightspeed);
+                if(deadline<=now)return null;
                 int command = (fn << 4) | (9 + (sequence++ % 7));
                 byte[] report = new byte[20];
                 report[0] = 0x11;
@@ -64,6 +79,17 @@ namespace PeriCell
             public int Percent;
             public bool? Charging;
             public string Source = "罗技 HID++";
+        }
+        // Cache identification and capabilities only. Re-discover the feature
+        // index before each status read; it may change after a wireless handoff.
+        internal sealed class Route
+        {
+            public int Code,Index;
+            public byte[] Caps;
+            public string Name,Kind;
+            public DateTime Identified;
+            public bool Current(DateTime time) => !String.IsNullOrWhiteSpace(Name) && Kind!="other"
+                && time>=Identified && (time-Identified).TotalSeconds<45;
         }
 
         // Data starts after the four-byte HID++ packet header.
@@ -124,15 +150,22 @@ namespace PeriCell
             return new Reading { Percent = percent, Charging = charging, Source = "罗技 HID++ · 电压估算" };
         }
 
-        private static Reading Battery(Channel c)
+        private static Reading Battery(Channel c,Route route=null)
         {
             int index = c.Feature(0x1004);
             if (index < 0) return null; // empty slot, sleeping device or HID++ 1.x
             if (index > 0)
             {
-                byte[] caps = c.Ask(index, 0);
+                byte[] caps = route!=null && route.Code==0x1004 && route.Index==index && route.Current(DateTime.UtcNow)
+                    && route.Caps!=null ? route.Caps : c.Ask(index, 0);
                 Reading value = Unified(c.Ask(index, 1), caps);
-                if (value != null) return value;
+                if (value != null) {
+                    if(route!=null){
+                        if(route.Code!=0x1004 || route.Index!=index)route.Name=null;
+                        route.Code=0x1004;route.Index=index;route.Caps=caps;
+                    }
+                    return value;
+                }
             }
             index = c.Feature(0x1000);
             if (index > 0)
@@ -197,7 +230,8 @@ namespace PeriCell
             }
         }
 
-        public static void Scan(ScanResult result)
+        public static void Scan(ScanResult result) { ScanNow(result,null); }
+        internal static void ScanNow(ScanResult result,Dictionary<string,Route> routes)
         {
             foreach (string path in HidTransport.Paths())
             {
@@ -210,25 +244,37 @@ namespace PeriCell
                 // including a raw device interface path in preferences.
                 uint token = 2166136261;
                 foreach (char ch in key) token = unchecked((token ^ ch) * 16777619);
-                using (Channel c = new Channel(path))
+                int[] slots=Slots(pid);
+                using (Channel c = new Channel(path,slots.Length==2))
                 {
                     if (!c.IsOpen) { result.Note("罗技 " + pid + " 的 HID++ 接口无法打开"); continue; }
                     bool found = false;
                     var failed=new System.Collections.Generic.List<int>();
                     string prefix="logi-"+token.ToString("X8")+"-";
-                    foreach (int slot in Slots(pid))
+                    foreach (int slot in slots)
                     {
                         c.Slot = slot;
-                        Reading value = Battery(c);
-                        if (value == null) {failed.Add(slot);continue;}
-                        string kind;
-                        string name = Name(c, pid, out kind);
-                        result.Add(prefix + slot, name,
+                        string identity=prefix+slot;
+                        Route route=null;
+                        if(routes!=null && !routes.TryGetValue(identity,out route))route=new Route();
+                        Reading value = Battery(c,route);
+                        if (value == null) {routes?.Remove(identity);failed.Add(slot);continue;}
+                        string kind,name;
+                        if(route!=null && route.Current(DateTime.UtcNow)){
+                            name=route.Name;kind=route.Kind;
+                        }else {
+                            name=Name(c,pid,out kind);
+                            if(route!=null){
+                                route.Name=name;route.Kind=kind;route.Identified=DateTime.UtcNow;
+                                routes[identity]=route;
+                            }
+                        }
+                        result.Add(identity, name,
                             value.Percent, value.Charging, value.Source, kind);
                         found = true;
                     }
                     found|=LogitechLegacy.Fallback(result,path,c.Primary,pid,prefix,failed);
-                    if (!found) result.Note("罗技 " + pid + " 未返回电量，请唤醒设备后刷新。");
+                    if (!found) result.Note(ReceiverStatus.NoReading);
                 }
             }
         }

@@ -19,6 +19,10 @@ namespace PeriCell
         }
         static readonly Dictionary<string,Previous> Cache=new Dictionary<string,Previous>();
         static readonly WirelessKeys.FullGuard DualLevels=new WirelessKeys.FullGuard();
+        internal static void ForgetConnections(){
+            Cache.Clear();
+            DualLevels.Keep(new HashSet<string>());
+        }
         internal static string Category(DeviceKind? kind,string name)
         {
             switch(kind){
@@ -87,7 +91,7 @@ namespace PeriCell
                 return product;
             return family;
         }
-        internal static void Scan(ScanResult result,bool onlyKeys)
+        internal static void Scan(ScanResult result,bool onlyKeys,bool live=false)
         {
             long now=Tick.Milliseconds;
             foreach(var expired in Cache.Where(p=>p.Value.Next<now-3600000).Select(p=>p.Key).ToArray())Cache.Remove(expired);
@@ -144,7 +148,7 @@ namespace PeriCell
                             sample=prev.Data;cached=prev.When;
                         } else {
                             int minimum=way.MinIntervalMs;
-                            if(slowKeys)minimum=Math.Max(minimum,300000);
+                            if(slowKeys && !live)minimum=Math.Max(minimum,300000);
                             try {
                                 using(var port=new ProfilePort(path,s,way)) sample=ProfileReader.Exchange(port,s,way);
                             }
@@ -160,7 +164,7 @@ namespace PeriCell
                         if(sample.HasValue) {
                             var val=sample.Value;
                             if(val.Asleep) {
-                                tried[group]=status+" 暂未连接或正在休眠。";
+                                tried[group]=ReceiverStatus.NoReading;
                                 if(!way.ProbeOnAsleep)break;
                                 continue;
                             }
@@ -170,7 +174,7 @@ namespace PeriCell
                             }
                             if(val.Charging){tried[group]=status+" 正在充电，设备未返回可用百分比。";break;}
                         }
-                        if(!tried.ContainsKey(group))tried[group]=status+" 未返回有效电量，请确认设备已唤醒且接口可用。";
+                        if(!tried.ContainsKey(group))tried[group]=ReceiverStatus.NoReading;
                     }
                 } catch(Exception ex) {result.Note("外设接口检查未完成（"+ex.GetType().Name+"）");}
             }

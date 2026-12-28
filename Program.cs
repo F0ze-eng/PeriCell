@@ -18,8 +18,8 @@ using Drawing=System.Drawing;
 [assembly: AssemblyTitle("PeriCell 外设电量")]
 [assembly: AssemblyProduct("PeriCell")]
 [assembly: AssemblyDescription("任务栏键鼠、耳机与蓝牙设备电量监视器")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace PeriCell
 {
@@ -104,10 +104,16 @@ namespace PeriCell
         readonly PanelView view;
         readonly EventWaitHandle signal;
         readonly DispatcherTimer timer = new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
+        readonly DispatcherTimer linkTimer = new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(380)};
+        BluetoothLinks links;
+        readonly LiveRefresh live;
+        int inventoryVersion;
+        bool recheckUsb;
         readonly Forms.ContextMenuStrip menu=new Forms.ContextMenuStrip();
         readonly List<TraySlot> slots=new List<TraySlot>();
         TaskbarBand band;
         TraySlot alertIcon;
+        string alertDevice;
         DateTime alertUntil=DateTime.MaxValue;
         bool onBar;
         DateTime nextRead=DateTime.MinValue, nextRotate=DateTime.MinValue, clearMessage=DateTime.MaxValue;
@@ -136,6 +142,7 @@ namespace PeriCell
         public Controller(Application a,EventWaitHandle evt)
         {
             app=a; signal=evt;
+            live=new LiveRefresh(app.Dispatcher,ReceiveLive);
             view=new PanelView(state);
             view.Command=Do;
             window=new Window {
@@ -146,6 +153,9 @@ namespace PeriCell
             };
             window.Deactivated+=delegate {
                 if(!ending && window.IsVisible) {hiddenAt=DateTime.UtcNow; window.Hide();}
+            };
+            window.IsVisibleChanged+=delegate {
+                if(!ending && !locked && !window.IsVisible && band!=null) band.CheckOrder();
             };
             window.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
                 if(e.Key==Key.Escape) {Do(view.Page=="home"?"hide":"back"); e.Handled=true;}
@@ -163,6 +173,12 @@ namespace PeriCell
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("退出 PeriCell",null,delegate{Do("quit");});
             timer.Tick+=delegate { Tick(); };
+            linkTimer.Tick+=delegate {
+                linkTimer.Stop();
+                if(ending || locked)return;
+                if(state.Busy)queuedScan=DateTime.UtcNow;
+                else Refresh(false);
+            };
             app.SessionEnding+=delegate {ending=true;};
         }
         public void Start(bool quiet)
@@ -172,6 +188,17 @@ namespace PeriCell
             source.AddHook(Messages);
             SystemEvents.PowerModeChanged+=PowerChange;
             SystemEvents.SessionSwitch+=SessionChange;
+            PassiveScan.Notify=delegate {
+                if(app.Dispatcher.HasShutdownStarted)return;
+                app.Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
+                    if(ending || locked || linkTimer.IsEnabled)return;
+                    if(live.Active)live.OnReport();
+                    else if(!state.Busy && PassiveScan.Update(state))PresentReadings();
+                }));
+            };
+            try {links=new BluetoothLinks(delegate {
+                if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(new Action(ConnectionChanged));
+            });} catch(Exception) { /* Use timed checks on unsupported systems. */ }
             state.Busy=false;
             try { band=new TaskbarBand(view,BandAction); } catch(Exception ex) {Program.Error(ex);}
             DrawIcons();
@@ -183,20 +210,42 @@ namespace PeriCell
         {
             // Re-enumerate after a USB arrival/removal; coalesce bursts of messages.
             if(msg==0x219 && (w.ToInt64()==7 || w.ToInt64()==0x8000 || w.ToInt64()==0x8004))
-                queuedScan=DateTime.UtcNow.AddSeconds(2);
+            {
+                recheckUsb=true;
+                ConnectionChanged();
+            }
             return IntPtr.Zero;
+        }
+        void ConnectionChanged()
+        {
+            if(ending)return;
+            inventoryVersion++;
+            live.Invalidate();
+            if(locked || linkTimer.IsEnabled)return;
+            linkTimer.Interval=TimeSpan.FromMilliseconds(state.Options.Realtime?130:380);
+            linkTimer.Start();
         }
         void PowerChange(object s,PowerModeChangedEventArgs e)
         {
             if(e.Mode==PowerModes.Resume && !ending)
-                app.Dispatcher.BeginInvoke(new Action(delegate {queuedScan=DateTime.UtcNow.AddSeconds(3);}));
+                app.Dispatcher.BeginInvoke(new Action(delegate {recheckUsb=true;ResumeMonitoring();}));
+        }
+        void ResumeMonitoring()
+        {
+            if(ending)return;
+            // Nothing observed before standby/unlock is evidence of a live link.
+            if(live.Active)live.Stop();
+            state.Items.Clear();state.Hardware.Clear();state.Notes.Clear();
+            state.Last=default(DateTime);
+            if(!locked)PresentReadings();
+            ConnectionChanged();
         }
         void SessionChange(object s,SessionSwitchEventArgs e)
         {
             if(ending) return;
             app.Dispatcher.BeginInvoke(new Action(delegate{
-                if(e.Reason==SessionSwitchReason.SessionLock) {locked=true;window.Hide();if(band!=null)band.Pause();}
-                if(e.Reason==SessionSwitchReason.SessionUnlock) {locked=false;queuedScan=DateTime.UtcNow.AddSeconds(1);}
+                if(e.Reason==SessionSwitchReason.SessionLock) {locked=true;inventoryVersion++;live.Stop();window.Hide();if(band!=null)band.Pause();}
+                if(e.Reason==SessionSwitchReason.SessionUnlock) {locked=false;ResumeMonitoring();}
             }));
         }
         void Tick()
@@ -206,14 +255,15 @@ namespace PeriCell
             if(alertIcon!=null && now>=alertUntil) {alertIcon.Dispose();alertIcon=null;}
             PositionBand();
             if(signal.WaitOne(0)) Open("home");
-            if(!state.Busy && PassiveScan.Update(state))PresentReadings();
-            if(waitingForActivity && !state.Busy && IdleMs()<1800 && (now-lastFastRetry).TotalSeconds>15)
+            if(live.Active && !linkTimer.IsEnabled && now<queuedScan)live.Pulse();
+            else if(!state.Busy && !linkTimer.IsEnabled && PassiveScan.Update(state))PresentReadings();
+            if(!state.Options.Realtime && waitingForActivity && !state.Busy && IdleMs()<1800 && (now-lastFastRetry).TotalSeconds>15)
             {
                 waitingForActivity=false;
                 lastFastRetry=now;
                 queuedScan=now.AddMilliseconds(300);
             }
-            if(!state.Busy && (now>=nextRead || now>=queuedScan)) Refresh(false);
+            if(!state.Busy && !linkTimer.IsEnabled && (now>=nextRead || now>=queuedScan)) Refresh(false);
             if(now>=nextRotate)
             {
                 nextRotate=now.AddSeconds(5);
@@ -227,15 +277,36 @@ namespace PeriCell
         }
         void Refresh(bool manual)
         {
-            if(ending) return;
+            if(ending || locked) return;
             if(state.Busy) { if(manual) pendingManual=true; return; }
+            if(state.Options.Realtime) {
+                linkTimer.Stop();
+                nextRead=queuedScan=DateTime.MaxValue;
+                waitingForActivity=false;
+                live.Request(state.Options,manual || pendingManual,recheckUsb);
+                pendingManual=false;recheckUsb=false;
+                return;
+            }
+            if(live.Active)live.Stop();
+            // A user may change modes during an in-flight HID transaction.
+            // Never run a second reader on that interface.
+            if(live.Pending){pendingManual|=manual;queuedScan=DateTime.UtcNow;return;}
+            manual|=pendingManual;pendingManual=false;
             state.Busy=true;
+            linkTimer.Stop();
+            int version=inventoryVersion;
+            bool reset=recheckUsb;recheckUsb=false;
             queuedScan=DateTime.MaxValue;
             if(window.IsVisible && view.Page=="home") Repaint();
             bool only=state.Options.OnlyKeys;
             bool split=state.Options.EarbudDetails;
             Task.Run(delegate {
-                try {return ScanResult.Poll(manual,only,split);}
+                try {
+                    // A newly plugged dongle may be assigned exactly the same
+                    // path as the previous one. Drop samples on the scan worker.
+                    if(reset){CompX.ForgetConnections();ExtendedScan.ForgetConnections();}
+                    return ScanResult.Poll(manual,only,split);
+                }
                 catch(Exception ex) {
                     var bad=new ScanResult(); bad.Note("本次检测未能完成（"+ex.GetType().Name+"）"); return bad;
                 }
@@ -244,19 +315,45 @@ namespace PeriCell
                 app.Dispatcher.BeginInvoke(new Action(delegate {
                     if(ending) return;
                     state.Busy=false;
+                    if(state.Options.Realtime){Refresh(false);return;}
+                    if(version!=inventoryVersion) {
+                        // Never revive a device from a scan started before
+                        // removal. Wait for the settled device inventory.
+                        if(!locked && !linkTimer.IsEnabled)linkTimer.Start();
+                        return;
+                    }
                     nextRead=DateTime.UtcNow.AddSeconds(state.Options.Seconds);
                     if(state.Options.OnlyKeys!=only || state.Options.EarbudDetails!=split) {Refresh(false);return;}
+                    bool missedInput=state.Items.Any(old=>old.IsKeyOrMouse && !t.Result.Items.Any(row=>row.Id==old.Id));
                     state.Merge(t.Result);
                     if(t.Result.ConfirmSoon)queuedScan=DateTime.UtcNow.AddMilliseconds(2200);
-                    waitingForActivity=IdleMs()>3000 && (state.Items.Any(x=>x.IsKeyOrMouse && x.Lost) ||
+                    waitingForActivity=IdleMs()>3000 && (missedInput ||
                         state.Notes.Any(x=>x.Contains("休眠") || x.Contains("唤醒")));
                     PresentReadings();
                     if(pendingManual) {pendingManual=false;Refresh(true);}
                 }));
             },TaskScheduler.Default);
         }
+        void ReceiveLive(ScanResult snapshot)
+        {
+            if(ending || locked || !state.Options.Realtime)return;
+            var rows=state.Items;
+            var notes=state.Notes;
+            var hardware=state.Hardware;
+            bool first=state.Last==default(DateTime);
+            state.Merge(snapshot);
+            bool changed=first || rows.Count!=state.Items.Count ||
+                !notes.SequenceEqual(state.Notes) || !hardware.SequenceEqual(state.Hardware);
+            if(!changed)for(int i=0;i<rows.Count;i++)
+                if(!LiveReadings.Unchanged(rows[i],state.Items[i])){changed=true;break;}
+            if(changed)PresentReadings();
+            else if(window.IsVisible)view.UpdateStamp();
+        }
         void PresentReadings()
         {
+            if(alertIcon!=null && !state.Visible.Any(d=>d.AlertKey==alertDevice)){
+                alertIcon.Dispose();alertIcon=null;
+            }
             DrawIcons();
             if(window.IsVisible && (view.Page=="home" || view.Page=="details")) Repaint();
             var alerts=state.NewAlerts();
@@ -272,6 +369,7 @@ namespace PeriCell
                         alertIcon.Icon.MouseClick+=delegate {Open("home");};
                     }
                     alertIcon.Set(alerts[0],text,state.Options.Low);
+                    alertDevice=alerts[0].AlertKey;
                     alertUntil=DateTime.UtcNow.AddSeconds(10);
                     notify=alertIcon.Icon;
                 }
@@ -333,15 +431,14 @@ namespace PeriCell
             {
                 Reading d=list.Count==0?null:list[i];
                     string tip;
-                if(d==null) tip=state.Last==default(DateTime)?"正在查找外设…":state.Options.Mode=="pin"?"固定的设备暂无读数，单击查看其他设备":"暂无可用电量，单击查看详情";
+                if(d==null) tip=state.Last==default(DateTime)?"PeriCell · 正在查找外设…":"PeriCell · 单击查看外设电量";
                 else
                 {
-                    tip=d.Name+"   "+d.Value+(d.Lost?" · 上次 "+d.Seen.ToString("HH:mm"):
-                        d.Cached?" · "+d.Seen.ToString("HH:mm")+" 读数":d.Charging==true?" · 充电中":"");
+                    tip=d.Name+"   "+d.Value+(d.Cached?" · "+d.Seen.ToString("HH:mm")+" 读数":d.Charging==true?" · 充电中":"");
                     if(count==1)
                         foreach(var other in state.Visible.Where(x=>x.Id!=d.Id))
                         {
-                            string extra="\n"+other.Name+"   "+other.Value+(other.Lost?" · 上次":other.Cached?" · 缓存":"");
+                            string extra="\n"+other.Name+"   "+other.Value+(other.Cached?" · 缓存":"");
                             if(tip.Length+extra.Length>63) break;
                             tip+=extra;
                         }
@@ -375,7 +472,7 @@ namespace PeriCell
             Reposition();
             SetForegroundWindow(hwnd);
             window.Activate();
-            if(!state.Busy && (DateTime.Now-state.Last).TotalSeconds>Math.Min(state.Options.Seconds,20)) Refresh(false);
+            if(!state.Busy && !live.Active && (DateTime.Now-state.Last).TotalSeconds>Math.Min(state.Options.Seconds,20)) Refresh(false);
         }
         void Repaint()
         {
@@ -452,10 +549,15 @@ namespace PeriCell
             }
             if(action.StartsWith("rate:")) {
                 opt.Seconds=Int32.Parse(action.Substring(5)); save=true;
-                nextRead=DateTime.UtcNow.AddSeconds(opt.Seconds);
+                if(opt.Realtime)Refresh(false);
+                else {
+                    if(live.Active)live.Stop();
+                    nextRead=DateTime.UtcNow.AddSeconds(opt.Seconds);
+                }
             }
             if(save)
             {
+                if(opt.Realtime && queuedScan<=DateTime.UtcNow && !linkTimer.IsEnabled)Refresh(false);
                 try { opt.Save(); } catch {Message("本次更改已生效，但未能写入本地设置。");}
                 DrawIcons();
             }
@@ -463,7 +565,9 @@ namespace PeriCell
         }
         public void Dispose()
         {
-            ending=true; timer.Stop();
+            ending=true; timer.Stop();linkTimer.Stop();
+            live.Dispose();
+            if(links!=null)links.Dispose();
             PassiveScan.Shutdown();
             SystemEvents.PowerModeChanged-=PowerChange;
             SystemEvents.SessionSwitch-=SessionChange;

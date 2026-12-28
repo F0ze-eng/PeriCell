@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -224,7 +224,7 @@ SOFTWARE.
 
         public static void Scan(ScanResult result)
         {
-            var detected = new Dictionary<string, string>();
+            var detected = new HashSet<string>();
             var active = new HashSet<string>();
             string[] paths = HidTransport.Paths();
             // Cable first: a mouse being charged can also have its receiver
@@ -235,7 +235,7 @@ SOFTWARE.
                 {
                     Model model = Match(path);
                     if (model == null || model.Wireless != (pass == 1) || active.Contains(model.Id)) continue;
-                    detected[model.Id] = model.Name;
+                    detected.Add(model.Id);
                     ushort[] caps = HidTransport.Caps(path);
                     if (caps == null || caps[4] != ReportLength) continue;
                     using (HidTransport hid = new HidTransport(path, 0))
@@ -255,8 +255,7 @@ SOFTWARE.
                     }
                 }
             }
-            foreach (var item in detected)
-                if (!active.Contains(item.Key)) result.Note(item.Value + " 未返回电量，请确认设备已唤醒且接口可用");
+            if(!detected.IsSubsetOf(active))result.Note(ReceiverStatus.NoReading);
         }
     }
 }

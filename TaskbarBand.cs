@@ -23,6 +23,7 @@ namespace PeriCell
         readonly MonitorState state;
         readonly PanelView art;
         readonly Action<string> invoke;
+        readonly BandOrder order;
         readonly LocationEvent movedCallback;
         readonly DispatcherTimer reposition;
         IntPtr watchedBar,movedHook;
@@ -66,13 +67,16 @@ namespace PeriCell
             TextOptions.SetTextRenderingMode(surface,TextRenderingMode.Grayscale);
             handle=new WindowInteropHelper(surface).EnsureHandle();
             source=HwndSource.FromHwnd(handle);
+            order=new BandOrder(handle,surface.Dispatcher);
             long flags=GetLong(handle,-20).ToInt64();
             SetLong(handle,-20,new IntPtr((flags|0x08000080L)&~0x00040000L)); // NOACTIVATE, TOOLWINDOW
             source.AddHook(Message);
+            surface.MouseEnter+=delegate { CheckOrder(); };
             surface.MouseUp+=delegate(object sender,MouseButtonEventArgs e){
                 if(e.ChangedButton==MouseButton.Left) invoke("toggle");
                 else if(e.ChangedButton==MouseButton.Right) invoke("settings");
                 else if(e.ChangedButton==MouseButton.Middle) invoke("refresh");
+                CheckOrder();
                 e.Handled=true;
             };
             surface.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){
@@ -80,7 +84,7 @@ namespace PeriCell
             };
         }
 
-        // Only the thread owning Shell_TrayWnd, only window location events.
+        // Only the thread owning Shell_TrayWnd for geometry changes.
         // The callback runs on our own UI thread, outside the Explorer process.
         // The periodic check also covers Explorer restarts and missed events.
         void Observe(IntPtr bar)
@@ -128,42 +132,14 @@ namespace PeriCell
         }
         internal static List<Reading> ForBand(MonitorState state)
         {
-            var list=state.Targets();
-            if((state.Options.Mode=="separate" || state.Options.Mode=="gear") && state.Hardware.Count!=0)
-            {
-                // Reserve matching mouse/keyboard positions before the first
-                // valid packet. An em dash is never treated as a battery level.
-                foreach(string kind in new[]{"mouse","keyboard"})
-                {
-                    if(list.Any(d=>d.Kind==kind)) continue;
-                    var category=kind=="mouse"?"鼠标":"键盘";
-                    foreach(string code in state.Hardware)
-                    {
-                        var candidates=ModelRow.All.Where(r=>r.Ids.Contains(code) && (r.Kind=="鼠标" || r.Kind=="键盘")).ToList();
-                        if(candidates.Count==0 || candidates.Any(r=>r.Kind!=category)) continue;
-                        list.RemoveAll(r=>!r.IsKeyOrMouse && !(state.Options.Mode=="gear" && r.Kind=="headset"));
-                        list.Add(new Reading {Id="waiting-"+code,Kind=kind,Name=candidates.Count==1?candidates[0].Name:category,
-                            Percent=-1,Lost=true,Source="暂未收到电量，唤醒设备后刷新"});
-                        break;
-                    }
-                }
-            }
-            if(list.Count==0)
-            {
-                bool busy=state.Last==default(DateTime);
-                bool audio=state.Options.Mode=="audio";
-                list.Add(new Reading{Id="empty",Kind=audio?"headset":"other",Name=audio?"耳机和音箱":"外设电量",Percent=-1,Tier=busy?"…":"—",
-                    Source=busy?"正在读取":audio?"暂无音频设备电量":state.Options.Mode=="pin"?"固定的设备暂未响应":"点击查看检测详情"});
-            }
-            return list.OrderBy(d=>d.Kind=="mouse"?0:d.Kind=="keyboard"?1:2).ToList();
+            return state.Targets().OrderBy(d=>d.Kind=="mouse"?0:d.Kind=="keyboard"?1:2).ToList();
         }
 
         FrameworkElement Cell(Reading d,double cellWidth,double height,bool stacked,bool tight,bool bright)
         {
             string normal=bright?"#1C2229":"#F5F8FB";
-            string dim=bright?"#5C6472":"#ABB3C0";
-            string color=d.Lost || d.Percent<0 && !d.PowerOnly ? dim : normal;
-            if(!d.Lost && d.Percent>=0 && d.Charging!=true && d.Percent<=Math.Max(10,state.Options.Low))
+            string color=normal;
+            if(d.Percent>=0 && d.Charging!=true && d.Percent<=Math.Max(10,state.Options.Low))
                 color=d.Percent<=10?(bright?"#B01925":"#FF8F88"):(bright?"#914200":"#FFCA72");
             string text=ShortValue(d);
             bool slim=tight || text.Length>=5;
@@ -174,7 +150,7 @@ namespace PeriCell
                 VerticalAlignment=VerticalAlignment.Center};
             var figure=new Grid{Width=icon,Height=icon,VerticalAlignment=VerticalAlignment.Center};
             figure.Children.Add(art.Icon(d.Glyph,icon,color,stacked?1.9:1.75));
-            if(d.Charging==true && !d.Lost)
+            if(d.Charging==true)
             {
                 var lightning=art.Icon("bolt",11,bright?"#08794F":"#68EDAF",1.4);
                 lightning.HorizontalAlignment=HorizontalAlignment.Right;lightning.VerticalAlignment=VerticalAlignment.Bottom;
@@ -184,7 +160,6 @@ namespace PeriCell
             line.Children.Add(figure);
             var label=Text(text,fontSize,color,true);
             label.Margin=new Thickness(small?3:stacked || tight?4:5,0,0,0);
-            if(d.Lost && d.Percent>=0) label.Text="~"+label.Text.TrimStart('≈');
             if(label.Text.Length>=5) label.FontSize=stacked?11:12.5;
             if(d.Percent<0 && d.Tier==null) label.Width=stacked?25:30;
             label.TextAlignment=TextAlignment.Center;
@@ -234,12 +209,29 @@ namespace PeriCell
         }
         internal void Pause()
         {
+            order.Suspend();
             if(Visible) surface.Hide();
+        }
+        internal void CheckOrder()
+        {
+            if(!closed && Visible) order.AfterInteraction();
         }
         public BandAvailability Sync()
         {
             if(closed || source.IsDisposed || !state.Options.DockOnTaskbar) {Observe(IntPtr.Zero);Pause();return BandAvailability.Unavailable;}
             var data=ForBand(state);
+            if(data.Count==0)
+            {
+                Observe(IntPtr.Zero);
+                Pause();
+                if(lastDrawing!=null) {
+                    surface.Content=null;
+                    AutomationProperties.SetName(surface,String.Empty);
+                    Description=String.Empty;
+                    lastDrawing=null;
+                }
+                return BandAvailability.Unavailable;
+            }
             double scale=source.CompositionTarget.TransformToDevice.M11;
             if(scale<=0) scale=1;
             BandLayout layout; IntPtr bar;
@@ -250,7 +242,7 @@ namespace PeriCell
             BandRect b=layout.Box;
             string name=String.Join("   ",data.Select(d=>d.Name+"  "+ShortValue(d)));
             string key=light+"/"+b.Width+"/"+b.Height+"/"+layout.Shown+"/"+layout.Stack+"/"+scale+"/"+state.Options.Low+
-                String.Join("",data.Select(d=>"|"+d.Id+"/"+d.Kind+"/"+d.Lost+"/"+d.Cached+"/"+d.Charging+"/"+LongValue(d)));
+                String.Join("",data.Select(d=>"|"+d.Id+"/"+d.Kind+"/"+d.Cached+"/"+d.Charging+"/"+LongValue(d)));
             if(lastDrawing!=key)
             {
                 surface.Width=b.Width/scale;
@@ -275,12 +267,14 @@ namespace PeriCell
                 if(!SetWindowPos(handle,Topmost,b.L,b.T,b.Width,b.Height,0x0050)) // SWP_NOACTIVATE | SHOWWINDOW
                 {Pause();return BandAvailability.Unavailable;}
             }
+            order.Track(bar,b);
             return BandAvailability.Ready;
         }
         public void Dispose()
         {
             if(closed) return;
             closed=true;
+            order.Dispose();
             Observe(IntPtr.Zero);
             reposition.Stop();
             if(!source.IsDisposed) {source.RemoveHook(Message);surface.Close();}

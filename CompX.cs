@@ -27,6 +27,7 @@ namespace PeriCell
         }
         static readonly Dictionary<string,Spec> Models = new Dictionary<string,Spec>();
         static readonly Dictionary<string,Reading> Cache = new Dictionary<string,Reading>(StringComparer.OrdinalIgnoreCase);
+        internal static void ForgetConnections(){lock(Cache)Cache.Clear();}
         static readonly Regex Id = new Regex(@"^\\\\\?\\hid#vid_([0-9a-f]{4})&pid_([0-9a-f]{4})(?=[&#])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static int tag;
 
@@ -215,7 +216,8 @@ namespace PeriCell
             return spec.Name.IndexOf(' ') < 0 ? spec.Name + " 鼠标" : spec.Name;
         }
 
-        public static void Scan(ScanResult result)
+        public static void Scan(ScanResult result) {Scan(result,false);}
+        internal static void Scan(ScanResult result,bool live)
         {
             lock (Cache)
             {
@@ -256,16 +258,16 @@ namespace PeriCell
                         string suffix=index>0?" #"+(index+1):"";
                         if (index > 0) { key += ":" + (index + 1); name += suffix; }
                         Reading battery;
-                        // Queries may keep these boards awake. Return the last actual timestamp
-                        // while the receiver remains connected, unless the user requested a scan.
-                        if (!result.Manual && minutes > 0 && Cache.TryGetValue(path, out battery) &&
+                        // The optional long sleep interval is for timed mode.
+                        // A user requesting live updates needs a fresh link check.
+                        if (!live && !result.Manual && minutes > 0 && Cache.TryGetValue(path, out battery) &&
                             DateTime.Now >= battery.Seen && DateTime.Now < battery.Seen.AddMinutes(battery.Level < 0 ? 5 : minutes))
                         {
                             if (battery.Level >= 0){
                                 result.AddCached(key, battery.Model==null?name:battery.Model+suffix, battery.Level, battery.Charging, source, kind, battery.Seen);
                                 result.ReportedUsb.Add(id);
                             }
-                            else result.Note(name + " 正在休眠或未返回电量");
+                            else result.Note(ReceiverStatus.NoReading);
                             continue;
                         }
                         bool feature = type == Protocol.Page || type == Protocol.MHub2;
@@ -275,7 +277,7 @@ namespace PeriCell
                             battery = Query(hid, type, id, name, c);
                         }
                         if (minutes > 0) Cache[path] = battery ?? new Reading(-1, null);
-                        if (battery == null) { result.Note(name + " 正在休眠或未返回有效电量"); continue; }
+                        if (battery == null) { result.Note(ReceiverStatus.NoReading); continue; }
                         result.Add(key, battery.Model==null?name:battery.Model+suffix, battery.Level, battery.Charging, source, kind);
                         result.ReportedUsb.Add(id);
                     }

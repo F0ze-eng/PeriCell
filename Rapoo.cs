@@ -148,7 +148,7 @@ namespace PeriCell
                         break;
                     }
                 }
-                if(!found) s.Note(spec.Name+" 未主动上报电量，请移动鼠标唤醒后刷新。");
+                if(!found) s.Note(ReceiverStatus.NoReading);
             }
         }
     }

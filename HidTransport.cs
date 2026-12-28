@@ -34,14 +34,14 @@ namespace PeriCell
 
         [ThreadStatic] static string[] snapshot;
         [ThreadStatic] static HashSet<string> matched;
-        public static void BeginSnapshot()
+        public static void BeginSnapshot(string[] paths=null)
         {
-            snapshot=Enumerate();
+            snapshot=paths??Enumerate();
             matched=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
         public static void EndSnapshot() {snapshot=null;matched=null;}
         public static string[] Paths() {return snapshot??Enumerate();}
-        static string HardwareId(string path)
+        internal static string HardwareId(string path)
         {
             int i=path.IndexOf("#vid_",StringComparison.OrdinalIgnoreCase);
             return i<0 || i+18>path.Length?"":path.Substring(i+1,17);

@@ -15,7 +15,7 @@ namespace PeriCell
         public string Id, Name, Source, Kind, Tier;
         public int Percent;
         public bool? Charging;
-        public bool Lost, Cached, CaseOnly;
+        public bool Cached, CaseOnly;
         public bool PowerOnly { get {return Percent<0 && Charging==true;} }
         public string Glyph {get {return CaseOnly?"case":Kind;}}
         public string AlertKey {get {return CaseOnly?Id+"-charging-case":Id;}}
@@ -43,7 +43,6 @@ namespace PeriCell
         public string Subtitle
         {
             get {
-                if(Lost) return "暂未响应  ·  上次 " + Seen.ToString("HH:mm");
                 if(Cached) return Category+"  ·  "+Seen.ToString("HH:mm")+" 读数";
                 if(PowerOnly)return Category+"  ·  未上报百分比";
                 return Category + "  ·  " + Source + (Charging == true ? "  ·  充电中" : "");
@@ -60,6 +59,7 @@ namespace PeriCell
         public readonly List<string> Notes = new List<string>();
         public readonly List<string> Hardware = new List<string>();
         public readonly HashSet<string> ReportedUsb=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal List<Bluetooth.Device> ConnectedRadio;
         public bool EarbudDetails=true;
         public bool Manual,OnlyKeys,ConfirmSoon;
         public void Note(string text) { if(!String.IsNullOrWhiteSpace(text) && !Notes.Contains(text.Trim())) Notes.Add(text.Trim()); }
@@ -100,30 +100,32 @@ namespace PeriCell
                 Kind=kind ?? "other", Source=source ?? "HID", Seen=seen, Cached=cached, Tier=powerOnly?"供电":null });
         }
 
-        void Run(string title,Action<ScanResult> scan)
+        internal void Run(string title,Action<ScanResult> scan)
         {
             try { scan(this); } catch(Exception ex) { Note(title+" 读取失败（"+ex.GetType().Name+"）"); }
         }
         public static ScanResult Poll(bool manual, bool onlyKeys) { return Poll(manual,onlyKeys,true); }
         public static ScanResult Poll(bool manual, bool onlyKeys,bool earbudDetails)
+            => PollDevices(manual,onlyKeys,earbudDetails,null,true);
+        internal static ScanResult PollDevices(bool manual,bool onlyKeys,bool earbudDetails,string[] paths,bool radio,bool live=false)
         {
             var result = new ScanResult {Manual=manual,EarbudDetails=earbudDetails && !onlyKeys,OnlyKeys=onlyKeys};
             try {
-                HidTransport.BeginSnapshot();
+                HidTransport.BeginSnapshot(paths);
                 result.Run("罗技",Logitech.Scan);
                 result.Run("容圆",Rongyuan.Scan);
                 result.Run("雷蛇",Razer.Scan);
                 result.Run("华硕",Asus.Scan);
-                result.Run("CompX",CompX.Scan);
+                result.Run("CompX",r=>CompX.Scan(r,live));
                 result.Run("赛睿与海盗船",Extra.Scan);
                 result.Run("其他键鼠",MoreKeys.Scan);
                 result.Run("雷柏",Rapoo.Scan);
-                result.Run("蓝牙",Bluetooth.Scan);
+                if(radio)result.Run("蓝牙",Bluetooth.Scan);
                 result.Run("Apple 妙控",MagicDevices.Scan);
                 if (!onlyKeys) result.Run("游戏手柄",Gamepads.Scan);
                 if (!onlyKeys) result.Run("USB 耳机",Headsets.Scan);
                 if (!onlyKeys) result.Run("ATK N9",AtkSerial.Scan);
-                result.Run("扩展外设协议",r=>ExtendedScan.Scan(r,onlyKeys));
+                result.Run("扩展外设协议",r=>ExtendedScan.Scan(r,onlyKeys,live));
                 result.Run("标准 HID",HidTransport.StandardBattery);
             } finally {HidTransport.EndSnapshot();}
             return result;
@@ -139,7 +141,9 @@ namespace PeriCell
         public bool OnlyKeys {get;set;}
         public bool DockOnTaskbar {get;set;}
         public bool EarbudDetails {get;set;}
-        public Preferences() { Seconds=60; Low=20; Mode="gear"; Pinned=""; DockOnTaskbar=true; EarbudDetails=true; }
+        public const int LiveSeconds=1;
+        [ScriptIgnore] public bool Realtime {get{return Seconds==LiveSeconds;}}
+        public Preferences() { Seconds=LiveSeconds; Low=20; Mode="gear"; Pinned=""; DockOnTaskbar=true; EarbudDetails=true; }
         public static string Folder { get {
 #if TESTS
             return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-storage");
@@ -171,7 +175,7 @@ namespace PeriCell
                     string raw=File.ReadAllText(Config);
                     var p=new JavaScriptSerializer().Deserialize<Preferences>(raw);
                     if(!raw.Contains("\"EarbudDetails\"") && p.Mode=="separate" && !p.OnlyKeys)p.Mode="gear";
-                    if(!new[]{15,30,60,120,300}.Contains(p.Seconds)) p.Seconds=60;
+                    if(!new[]{LiveSeconds,15,30,60,120,300}.Contains(p.Seconds)) p.Seconds=LiveSeconds;
                     if(!new[]{0,10,15,20,25,30}.Contains(p.Low)) p.Low=20;
                     if(!new[]{"keys","min","rotate","separate","gear","audio","all","pin"}.Contains(p.Mode)) p.Mode="gear";
                     if(p.Mode=="pin" && String.IsNullOrEmpty(p.Pinned)) p.Mode="gear";
@@ -209,24 +213,23 @@ namespace PeriCell
             Last=DateTime.Now;
             Notes=fresh.Notes;
             Hardware=fresh.Hardware;
-            MergeItems(fresh.Items,Last);
+            MergeItems(fresh.Items);
         }
-        internal void MergeItems(IEnumerable<Reading> updated,DateTime when)
+        // A scan is the current inventory, not a history. A receiver and a
+        // saved pin alone do not tell us that a peripheral is connected.
+        // Partial readers supply the unaffected items explicitly.
+        internal void MergeItems(IEnumerable<Reading> updated)
         {
-            var all=updated.ToList();
-            foreach (var previous in Items)
-                if (!previous.PowerOnly && !all.Any(d=>d.Id==previous.Id) && (when-previous.Seen).TotalMinutes<30) {
-                    previous.Lost=true;
-                    all.Add(previous);
-                }
-            Items=all.OrderBy(x=>x.Lost).ThenBy(x=>x.Kind=="mouse"?0:x.Kind=="keyboard"?1:x.Kind=="headset"?2:x.Kind=="phone"?4:3).ThenBy(x=>x.Name).ToList();
+            Items=updated.Where(x=>x.PowerOnly || (x.Percent>=0 && x.Percent<=100))
+                .OrderBy(x=>x.Kind=="mouse"?0:x.Kind=="keyboard"?1:x.Kind=="headset"?2:x.Kind=="phone"?4:3)
+                .ThenBy(x=>x.Name).ToList();
         }
 
         public List<Reading> NewAlerts()
         {
             List<Reading> low=new List<Reading>();
             if (Options.Low==0) { alerted.Clear(); return low; }
-            foreach(var d in Visible.Where(x=>!x.Lost && !x.Cached)) {
+            foreach(var d in Visible.Where(x=>!x.Cached && !x.PowerOnly)) {
                 if (d.Charging==true || d.Percent>Options.Low+3) alerted.Remove(d.AlertKey);
                 else if(d.Percent<=Options.Low && alerted.Add(d.AlertKey)) low.Add(d);
             }
@@ -237,8 +240,7 @@ namespace PeriCell
         {
             var all = Visible;
             if(all.Count==0) return all;
-            var active=all.Where(d=>!d.Lost).ToList();
-            var set=active.Count==0?all:active;
+            var set=all;
             if (Options.Mode=="pin")
             {
                 var pin=all.FirstOrDefault(d=>d.Id==Options.Pinned);
@@ -258,7 +260,7 @@ namespace PeriCell
         public string ModeText {
             get { switch(Options.Mode) {
                 case "all": return "全部设备";
-                case "pin": var device=Visible.Find(d=>d.Id==Options.Pinned); return device==null?"固定设备离线":"固定  ·  "+device.Name;
+                case "pin": var device=Visible.Find(d=>d.Id==Options.Pinned); return device==null?"只显示固定设备":"固定  ·  "+device.Name;
                 case "rotate": return "每 5 秒轮换";
                 case "separate": return "键鼠分开显示";
                 case "gear": return Options.OnlyKeys?"键鼠分开显示":"键鼠和耳机";
@@ -269,8 +271,8 @@ namespace PeriCell
         }
         public string Report()
         {
-            var b = new StringBuilder("PeriCell 1.3   "+(Last==default(DateTime)?"正在检测":Last.ToString("yyyy-MM-dd HH:mm:ss")));
-            foreach(var d in Items)
+            var b = new StringBuilder("PeriCell 1.4   "+(Last==default(DateTime)?"正在检测":Last.ToString("yyyy-MM-dd HH:mm:ss")));
+            foreach(var d in Visible)
                 b.Append("\r\n").Append(d.Name+"   "+d.Value+"   "+d.Subtitle+(d.HasParts?"   "+d.PartsText:""));
             if(Hardware.Count>0) b.Append("\r\n外设 USB 编号  ").Append(String.Join("  ",Hardware));
             if(Options.OnlyKeys) b.Append("\r\n已启用仅显示键鼠，USB 耳机检测已暂停。");

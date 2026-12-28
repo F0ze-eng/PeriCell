@@ -57,8 +57,10 @@ internal static class SupportChecks {
         var fresh=new ScanResult();
         fresh.Add("listen-h","Headset",22,true,"USB","headset");
         fresh.Items.AddRange(m.Items.Where(x=>x.Id=="mouse"));
-        m.MergeItems(fresh.Items,DateTime.Now);
-        Check(m.Items.Count==2 && !m.Items.Any(x=>x.Lost) && m.Items[1].Percent==22 && m.Last==old,"passive update does not drop other devices");
+        m.MergeItems(fresh.Items);
+        Check(m.Items.Count==2 && m.Items[1].Percent==22 && m.Last==old,"passive update does not drop other devices");
+        m.MergeItems(m.Items.Where(x=>!x.Id.StartsWith("listen-")));
+        Check(m.Items.Single().Id=="mouse" && m.Last==old,"passive device disconnect drops it immediately");
     }
     static void Xenta()
     {

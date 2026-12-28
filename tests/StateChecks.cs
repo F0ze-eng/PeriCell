@@ -39,11 +39,10 @@ class StateChecks
         opt.OnlyKeys=true; Assert(st.Visible.Count==2,"filter");
         opt.Mode="keys";opt.OnlyKeys=false;
         var r2=new ScanResult();r2.Add("keys","Keyboard",90,true,"USB","keyboard");st.Merge(r2);
-        Assert(st.Targets().Single().Id=="keys" && st.Items.Count==3 && st.Items.Count(d=>d.Lost)==2,"sleep");
-        Assert(st.Items[1].Subtitle.Contains("上次"),"last reading marked");
-        foreach(var item in st.Items) item.Seen=DateTime.Now.AddMinutes(-32);
-        st.Merge(new ScanResult()); Assert(st.Items.Count==0 && st.Targets().Count==0,"expiry");
-        st.Merge(Examples()); Assert(st.Items.All(x=>!x.Lost),"reconnect");
+        Assert(st.Targets().Single().Id=="keys" && st.Items.Count==1,"drop disconnected devices on the next scan");
+        Assert(!st.Report().Contains("Mouse") && !st.Report().Contains("Phone"),"no history in diagnostics");
+        st.Merge(new ScanResult()); Assert(st.Items.Count==0 && st.Targets().Count==0,"all disconnected");
+        st.Merge(Examples()); Assert(st.Items.Count==3,"reconnect");
         var phone=st.Items.Single(x=>x.Id=="phone"); phone.Percent=21; st.NewAlerts(); phone.Percent=20;
         Assert(st.NewAlerts().Count==0,"hysteresis");
         phone.Percent=28;st.NewAlerts();phone.Percent=17;Assert(st.NewAlerts().Count==1,"rearm");
@@ -59,9 +58,11 @@ class StateChecks
         File.WriteAllText(p,@"{""Seconds"":60,""Low"":20,""Mode"":""separate"",""Pinned"":"""",""OnlyKeys"":false}");
         read=Preferences.Read();
         Assert(read.DockOnTaskbar && read.Mode=="gear" && !read.OnlyKeys && read.EarbudDetails,"upgrade existing v1.0 preferences");
-        File.WriteAllText(p,@"{""Seconds"":1,""Low"":101,""Mode"":""bad""}");
-        read=Preferences.Read();Assert(read.Seconds==60 && read.Low==20 && read.Mode=="gear","reject out of range preferences");
-        File.WriteAllText(p,"<broken");Assert(Preferences.Read().Seconds==60,"corrupt settings");
+        File.WriteAllText(p,@"{""Seconds"":2,""Low"":101,""Mode"":""bad""}");
+        read=Preferences.Read();Assert(read.Realtime && read.Low==20 && read.Mode=="gear","reject out of range preferences");
+        File.WriteAllText(p,"<broken");Assert(Preferences.Read().Realtime,"corrupt settings");
+        opt.Seconds=1;opt.Save();Assert(Preferences.Read().Realtime && !File.ReadAllText(p).Contains("Realtime"),"explicit live refresh");
+        foreach(int n in new[]{15,30,60,120,300}){opt.Seconds=n;opt.Save();Assert(Preferences.Read().Seconds==n && !Preferences.Read().Realtime,"preserve interval "+n);}
         File.Delete(p);
     }
     static void Taskbar() {
@@ -102,24 +103,24 @@ class StateChecks
                 }
         }
         var st=new MonitorState(new Preferences());
-        Assert(TaskbarBand.ForBand(st).Single().Tier=="…","startup placeholder");
+        Assert(TaskbarBand.ForBand(st).Count==0,"no fake devices at startup");
         var snap=new ScanResult();
         snap.Hardware.AddRange(new[]{"046D:C54D","3151:502F"});
         snap.Add("phone","Other",31,false,"Windows","phone");
         st.Merge(snap);
         var cells=TaskbarBand.ForBand(st);
-        Assert(cells.Count==2 && cells.All(x=>x.Percent<0 && x.Lost) && cells[0].Kind=="mouse" && cells[1].Kind=="keyboard","unanswered devices, no invented levels");
-        Assert(st.Items.Count==1 && st.NewAlerts().Count==0,"visual placeholders do not alter state");
+        Assert(cells.Count==0,"receivers alone never create icons");
+        Assert(st.Items.Count==1 && st.NewAlerts().Count==0,"no phone fallback");
         snap.Add("keys","Keyboard",100,false,"USB","keyboard");st.Merge(snap);
         cells=TaskbarBand.ForBand(st);
-        Assert(cells.Count==2 && cells[0].Percent<0 && cells[1].Percent==100,"only keyboard awake");
+        Assert(cells.Count==1 && cells[0].Percent==100 && cells[0].Kind=="keyboard","only keyboard awake");
         snap.Add("m","Mouse",64,false,"HID","mouse");st.Merge(snap);
         cells=TaskbarBand.ForBand(st);
-        Assert(cells.Count==2 && cells[0].Percent==64 && cells[1].Percent==100,"real readings replace placeholders");
+        Assert(cells.Count==2 && cells[0].Percent==64 && cells[1].Percent==100,"mouse wakes");
         st.Merge(new ScanResult());cells=TaskbarBand.ForBand(st);
-        Assert(cells.Count==2 && cells.All(x=>x.Lost && x.Percent>0),"sleeping keyboard and mouse");
+        Assert(cells.Count==0,"no stale keyboard or mouse");
         st.Options.Mode="pin";st.Options.Pinned="absent";
-        Assert(TaskbarBand.ForBand(st).Single().Percent<0,"pinned offline device has no substitute");
+        Assert(TaskbarBand.ForBand(st).Count==0,"pinned offline device has no substitute");
     }
     static void Protocols() {
         var empty=new List<string>();

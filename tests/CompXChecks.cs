@@ -39,8 +39,8 @@ class ScanResult {
  public void Add(string id,string name,int level,bool? charging,string src,string kind){Level=level; Charging=charging; Name=name;}
  public void AddCached(string id,string name,int level,bool? charging,string src,string kind,DateTime seen){Add(id,name,level,charging,src,kind);Cached=true;}
  public void Note(string s){if(s.Contains("失败")) throw new Exception(s);}
- static void Check(int level, bool? charging=null,bool cached=false,bool manual=false,string model=null){
-  ScanResult r=new ScanResult {Manual=manual};CompX.Scan(r);
+ static void Check(int level, bool? charging=null,bool cached=false,bool manual=false,string model=null,bool live=false){
+  ScanResult r=new ScanResult {Manual=manual};CompX.Scan(r,live);
   if(model!=null && r.Name!=model)throw new Exception("Model "+r.Name+" expected "+model);
   if(r.Level!=level||r.Charging!=charging||r.Cached!=cached||HidTransport.Requests.Count!=0||HidTransport.Replies.Count!=0)throw new Exception("Wrong result at "+HidTransport.Id+" expected "+level+", returned "+r.Level+" "+r.Charging+" test "+(TestCount+1));
   TestCount++;
@@ -76,6 +76,8 @@ class ScanResult {
  HidTransport.Id="320F:5088";HidTransport.Host=new ushort[]{0x92,0xff1c,64,64,0};HidTransport.ProductName="Unknown";Check(-1);
  HidTransport.ProductName="VGN S99 2.4G Dongle";
  HidTransport.Add("04 00 00 1A 06","04 00 00 1A 06 00 00 00 34 01");Check(52,true);Check(52,true,true);
+ HidTransport.Add("04 00 00 1A 06","04 00 00 1A 06 00 00 00 33 00");Check(51,false,live:true);
+ HidTransport.Add("04 00 00 1A 06","04 00 00 1A 06 00 00 00 FF 00");Check(-1,live:true);
  HidTransport.Id="320F:22A0";HidTransport.ProductName="AULA-8K Dongle";
  HidTransport.Add(null,"04 AA 00 AA 00 00 00 00 00");Check(-1);
  HidTransport.Add(null,"04 AA 00 AA 00 00 00 00 FF");HidTransport.Add("04 00 00 1A","04 00 00 1A 00 00 00 00 36 00");Check(54,false);

@@ -259,7 +259,7 @@ namespace PeriCell
                     else if (hid.IsOpen) new Bragi(hid, caps).Collect(values, pid);
                 }
                 if (before == values.Count)
-                    result.Note((steel ? model.Name : "Corsair " + pid.ToString("X4")) + " 未返回有效电量，请检查连接或休眠状态。");
+                    result.Note(ReceiverStatus.NoReading);
             }
 
             // Prefer a live cable reading when the receiver is still plugged in.

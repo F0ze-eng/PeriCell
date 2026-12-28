@@ -152,28 +152,35 @@ namespace PeriCell
             finally { SetupDiDestroyDeviceInfoList(set); }
         }
 
-        public static void Scan(ScanResult result)
+        internal static List<Device> Inventory()
         {
             Dictionary<Guid, Device> devices = new Dictionary<Guid, Device>();
             foreach (string bus in new[] { "BTHENUM", "BTHLE", "BTHLEDEVICE", "BTHHFENUM" })
                 Collect(bus, devices);
-            int online = 0;
             var active=devices.Values.Where(d=>d.Online).ToList();
+            BluetoothLinks.Confirm(active);
+            return active;
+        }
+        public static void Scan(ScanResult result)
+        {
+            var active=Inventory();
             Dictionary<string,BluetoothExtras.Measurement> extra;
             try { extra=BluetoothExtras.Supplement(active,result.EarbudDetails,result.Manual,result.OnlyKeys); }
             catch { extra=new Dictionary<string,BluetoothExtras.Measurement>(); }
-            foreach (KeyValuePair<Guid, Device> entry in devices)
+            Present(result,active,extra);
+        }
+        internal static void Present(ScanResult result,List<Device> active,Dictionary<string,BluetoothExtras.Measurement> extra)
+        {
+            foreach (Device d in active)
             {
-                Device d = entry.Value;
-                if (!d.Online) continue;
-                ++online;
+                if(result.OnlyKeys && d.Kind!="mouse" && d.Kind!="keyboard")continue;
                 if(extra.TryGetValue(d.Id,out var reading) && reading.Append(d,result))continue;
                 if (d.Level < 0)
                     result.Note(d.Name + " 已连接，Windows 未提供蓝牙电量。");
                 else
                     result.Add(d.Id, d.Name, d.Level, null, "Windows 蓝牙", d.Kind);
             }
-            if (online == 0) result.Note("Windows 未检测到已连接的蓝牙外设。");
+            if (active.Count == 0) result.Note("Windows 未检测到已连接的蓝牙外设。");
         }
     }
 }

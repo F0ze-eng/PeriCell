@@ -40,6 +40,15 @@ namespace PeriCell
             int value = r[mouse ? 3 : 2];
             return r[mouse ? 5 : 4] == 0 && value > 0 && value <= 100 ? value : -1;
         }
+        internal static bool MatchesRealtime(string key,string path)
+        {
+            if(!Direct.ContainsKey(key) && !Receivers.Contains(key))return false;
+            if(key.StartsWith("391D1A",StringComparison.Ordinal) && key!="391D1A04" &&
+                path.IndexOf("mi_01",StringComparison.OrdinalIgnoreCase)<0)return false;
+            var c=HidTransport.Caps(path);
+            return c!=null && c.Length>=5 && c[0]==2 && c[1]==65535 && c[4]==65 &&
+                (!Direct.ContainsKey(key) || Regex.IsMatch(HidTransport.Product(path)??"","Neon|VGN",RegexOptions.IgnoreCase));
+        }
 
         public static void Scan(ScanResult result)
         {
@@ -90,7 +99,7 @@ namespace PeriCell
                     name = Regex.Replace(name, @"\s+(?:Dongle|Receiver)$", "", RegexOptions.IgnoreCase);
                     if(keyboard>=0) result.Add(id+"-k", name, keyboard, null, "2.4 GHz 接收器", "keyboard");
                     if(mouse>=0) result.Add(id+"-m", name, mouse, null, "2.4 GHz 接收器", "mouse");
-                    if(keyboard<0 && mouse<0) result.Note(name + " 未回应。请唤醒设备后刷新。");
+                    if(keyboard<0 && mouse<0) result.Note(ReceiverStatus.NoReading);
                 }
             }
         }

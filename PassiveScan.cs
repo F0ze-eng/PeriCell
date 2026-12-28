@@ -42,8 +42,15 @@ namespace PeriCell
             // Discard pending readings across silence, clock changes or a new mouse.
             public bool Expire(DateTime when)
             {
-                if(!Pushes.Names(type) || model<0 ||
-                    (when>=lastFrame && (when-lastFrame).TotalSeconds<15))return false;
+                if(!Pushes.Names(type)) {
+                    // A read handle to an idle dongle is not a heartbeat.
+                    // Drop a silent listener even with a 5-minute scan setting.
+                    if(!Value.HasValue || Value.Value.Asleep || Seen==default(DateTime) ||
+                        when>=Seen && (when-Seen).TotalSeconds<90)return false;
+                    Value=new BatteryRead(null,Asleep:true);
+                    return true;
+                }
+                if(model<0 || (when>=lastFrame && (when-lastFrame).TotalSeconds<15))return false;
                 model=-1;pending=null;
                 if(!Value.HasValue)return false;
                 Value=new BatteryRead(null,Asleep:true);
@@ -51,11 +58,10 @@ namespace PeriCell
             }
             public bool Accept(byte[] data,DateTime when)
             {
+                bool changed=Expire(when);
                 var next=Pushes.Apply(type,Value,data,product);
-                bool changed=false;
                 if(Pushes.Names(type)){
-                    if(!Pushes.IsMouseFrame(data))return false;
-                    changed=Expire(when);
+                    if(!Pushes.IsMouseFrame(data))return changed;
                     if(model!=data[1]){
                         if(model>=0 && Value.HasValue){Value=null;changed=true;}
                         pending=null;model=data[1];
@@ -70,7 +76,10 @@ namespace PeriCell
                     string name=Pushes.Name(type,data,product);
                     if(name!=Name){Name=name;changed=true;}
                 }
-                if(!next.HasValue)return false;
+                if(!next.HasValue)return changed;
+                // A radio reconnect flag is not a new battery report. Forget
+                // the old level before any later link-only event can reuse it.
+                if(next.Value.Asleep)next=new BatteryRead(null,Asleep:true);
                 changed|=next!=Value;
                 if(type==Pushes.Kind.Rapoo && data.Length>=15){
                     int paired=data[13]+256*data[14];
@@ -117,7 +126,7 @@ namespace PeriCell
                         while(!Stop){
                             long start=Tick.Milliseconds;
                             if(!io.Read(packet,1200)){
-                                lock(Gate)if(!Stop && Sample.Expire(DateTime.Now))dirty=true;
+                                lock(Gate)if(!Stop && Sample.Expire(DateTime.Now))Changed();
                                 if(Tick.Milliseconds-start<100){
                                     if(++errors>=3)break;
                                     Thread.Sleep(120);
@@ -126,17 +135,29 @@ namespace PeriCell
                             }
                             errors=0;
                             lock(Gate) {
-                                if(!Stop && Sample.Accept(packet,DateTime.Now))dirty=true;
+                                if(!Stop && Sample.Accept(packet,DateTime.Now))Changed();
                             }
                         }
                     }
                 } catch(Exception) { }
-                finally {lock(Gate){Exited=true;if(!Stop)dirty=true;}}
+                finally {lock(Gate){Exited=true;if(!Stop)Changed();}}
             }
         }
         static readonly object Gate=new object();
         static readonly Dictionary<string,Reader> Open=new Dictionary<string,Reader>(StringComparer.OrdinalIgnoreCase);
         static bool dirty,closed;
+        internal static Action Notify;
+        // Never block a HID reader on the UI. Notify only queues a dispatch.
+        static void Changed()
+        {
+            if(dirty || closed)return;
+            dirty=true;
+            Notify?.Invoke();
+        }
+        internal static void AddLatest(ScanResult result)
+        {
+            lock(Gate)if(!closed)Append(result);
+        }
         internal static void Synchronize(List<Request> inventory,ScanResult result)
         {
             lock(Gate) {
@@ -164,10 +185,11 @@ namespace PeriCell
             foreach(var group in Open.Values.GroupBy(d=>d.Info.Id)){
                 var newest=group.Where(r=>!r.Exited).OrderByDescending(r=>r.Sample.Seen).FirstOrDefault()??group.First();
                 var d=newest.Info;var sample=newest.Sample;
+                sample.Expire(now);
                 bool valid=!newest.Exited && (sample.Value is {Asleep:false,Percent:>=0 and <=100} ||
-                    sample.Value is {Asleep:false,Percent:null,Charging:true}) && (now-sample.Seen).TotalMinutes<30;
+                    sample.Value is {Asleep:false,Percent:null,Charging:true}) && now>=sample.Seen;
                 if(!valid){
-                    result.Note(sample.Name+"（"+d.Code+"）"+(newest.Exited?"状态接口暂不可用。":sample.Value?.Asleep==true?"已休眠或断开。":
+                    result.Note("接收器（"+d.Code+"）"+(newest.Exited?"状态接口暂不可用。":sample.Value?.Asleep==true?"已休眠或断开。":
                         sample.Value?.Charging==true?"已接通外部电源，设备未提供可靠百分比。":"等待设备上报电量，可尝试唤醒设备。"));
                     continue;
                 }
@@ -191,7 +213,7 @@ namespace PeriCell
                 // Leave every other source's time and online status untouched.
                 var previous=state.Items.Where(x=>!x.Id.StartsWith("listen-",StringComparison.Ordinal)).ToArray();
                 partial.Items.AddRange(previous);
-                state.MergeItems(partial.Items,DateTime.Now);
+                state.MergeItems(partial.Items);
                 state.Notes.RemoveAll(note=>Open.Values.Any(x=>note.Contains("（"+x.Info.Code+"）")) &&
                     (note.EndsWith("等待设备上报电量，可尝试唤醒设备。") || note.EndsWith("已休眠或断开。") ||
                      note.EndsWith("已接通外部电源，设备未提供可靠百分比。") || note.EndsWith("状态接口暂不可用。")));
@@ -200,7 +222,7 @@ namespace PeriCell
             }
         }
         internal static void Shutdown(){
-            lock(Gate){closed=true;foreach(var reader in Open.Values)reader.Stop=true;Open.Clear();}
+            lock(Gate){closed=true;Notify=null;foreach(var reader in Open.Values)reader.Stop=true;Open.Clear();}
         }
     }
 }

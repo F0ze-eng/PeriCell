@@ -115,7 +115,7 @@ namespace PeriCell
             // A sleeping device often returns 0. Do not issue a low-power warning.
             if (level < 1 || level > 100)
             {
-                result.Note(model.Name + " 没有返回有效电量，可能已休眠或切换了连接方式。");
+                result.Note(ReceiverStatus.NoReading);
                 return;
             }
             bool charging = model.IsKeyboard ? data[9] == 1 : model.Format != Layout.Carry && data[10] != 0;

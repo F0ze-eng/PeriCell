@@ -115,7 +115,7 @@ namespace PeriCell
                 Battery b = d.battery;
                 if (b == null || (b.status != "BATTERY_AVAILABLE" && b.status != "BATTERY_CHARGING"))
                 {
-                    result.Note(name + " 未返回电量，请确认耳机已开机");
+                    result.Note(ReceiverStatus.NoReading);
                     continue;
                 }
                 bool charging = b.status == "BATTERY_CHARGING";

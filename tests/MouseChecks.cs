@@ -20,6 +20,13 @@ namespace PeriCell
         static bool? Charging(object value) {return (bool?)value.GetType().GetField("Charging").GetValue(value);}
         static void Main() {
             Type logi = typeof(Logitech), razer=typeof(Razer);
+            Assert(((int[])Call(logi,"Slots","C54D")).Length==2);
+            Assert(((int[])Call(logi,"Slots","C52B")).Length==6);
+            Assert(Logitech.Deadline(0,0,true)>881);
+            Assert(Logitech.Deadline(0,0,false)==510);
+            Assert(Logitech.Deadline(200,1,true)==460);
+            Assert(Logitech.Deadline(2780,3,true)==2800);
+            Assert(Logitech.Deadline(2800,4,true)==2800);
             var caps = Packet(0xf,0xf,2);
             var actual = Call(logi,"Unified",Packet(66,4,0),caps);
             Assert(Level(actual) == 66 && Charging(actual) == false);

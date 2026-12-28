@@ -15,7 +15,6 @@ namespace PeriCell
         public static string ColorOf(Reading r, int alert)
         {
             if(r==null) return Mint;
-            if(r.Lost) return "#A3ABB9";
             if(r.Charging!=true && r.Percent<=Math.Max(10,alert)) return r.Percent<=10 ? Red : Yellow;
             switch(r.Kind) {
                 case "keyboard":return Sky;

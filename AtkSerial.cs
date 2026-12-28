@@ -82,7 +82,7 @@ namespace PeriCell
                         serial.Open();
                         if(pid==0x11CB || pid==0x1204){
                             int? link=Ask(serial,4);
-                            if(link!=1){result.Note(model+(link==null?" 的接收器未响应。":" 未开机或已离开接收范围。"));continue;}
+                            if(link!=1){result.Note(ReceiverStatus.NoReading);continue;}
                         }
                         var sample=Decode(Ask(serial,3));
                         if(sample.HasValue){

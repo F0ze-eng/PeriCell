@@ -190,8 +190,7 @@ namespace PeriCell
             if(d.Tier==null) number.FontFamily=NumberFont;
             var unit=Space(Label(d.Tier==null?"%":"",13.5,color,true),2,7);
             var value=H(number,unit);
-            if(d.Charging==true && !d.Lost) value.Children.Insert(0,Space(Icon("bolt",14,color),0,3,3));
-            if(d.Lost) value.Children.Insert(0,Space(Icon("moon",14,color),0,3,5));
+            if(d.Charging==true) value.Children.Insert(0,Space(Icon("bolt",14,color),0,3,3));
             var top=Row(text,Space(value,9,0,0,1));
             var bar=new Grid{Height=4,Margin=new Thickness(0,10,0,0)};
             if(d.PowerOnly)bar.Visibility=Visibility.Collapsed;
@@ -209,9 +208,9 @@ namespace PeriCell
             if(d.HasParts && !d.CaseOnly) {
                 var parts=new UniformGrid {Rows=1,Columns=d.Parts.Count};
                 foreach(var part in d.Parts) {
-                    var tone=d.Lost?Quiet:part.Charging?Mint:part.Percent<=Math.Max(10,State.Options.Low)?Badge.Yellow:Badge.Purple;
+                    var tone=part.Charging?Mint:part.Percent<=Math.Max(10,State.Options.Low)?Badge.Yellow:Badge.Purple;
                     var info=H(Label(Reading.PartName(part.Part),11.5,Quiet),Space(Label(part.Percent+"%",13,tone,true),5));
-                    if(part.Charging && !d.Lost)info.Children.Add(Space(Icon("bolt",11,Mint),3));
+                    if(part.Charging)info.Children.Add(Space(Icon("bolt",11,Mint),3));
                     info.HorizontalAlignment=HorizontalAlignment.Center;
                     parts.Children.Add(Space(Tile(info,"#181F28",8,7),2,0,2));
                 }
@@ -223,12 +222,24 @@ namespace PeriCell
                 delegate{Send(pin?(State.Options.OnlyKeys?"mode:separate":"mode:gear"):"pin:"+d.Id);});
         }
 
+        TextBlock stamp;
+        string StampText()
+        {
+            return State.Busy?"正在读取电量…":State.Last==default(DateTime)?"正在查找外设…":
+                (State.Options.Realtime?"实时  ·  ":"更新于 ")+State.Last.ToString("HH:mm:ss");
+        }
+        internal void UpdateStamp()
+        {
+            if(stamp==null)return;
+            string value=StampText();
+            if(stamp.Text!=value)stamp.Text=value;
+        }
         UIElement Status(bool details)
         {
-            string s=State.Busy?"正在读取电量…":State.Last==default(DateTime)?"等待检测":"更新于 "+State.Last.ToString("HH:mm:ss");
-            bool ok=State.Visible.Any(d=>!d.Lost);
+            stamp=Label(StampText(),12,Quiet);
+            bool ok=State.Visible.Count>0;
             var dot=new Ellipse{Fill=C(State.Busy?Badge.Sky:ok?Mint:Quiet),Width=6,Height=6};
-            var status=H(dot,Space(Label(s,12,Quiet),7));
+            var status=H(dot,Space(stamp,7));
             if(!details) return status;
             var content=H(Label("检测详情",12,Quiet),Space(Icon("next",12,Quiet),3,1));
             var box=Tile(content,"Transparent",7);
@@ -324,17 +335,18 @@ namespace PeriCell
                 Toggle("仅显示键鼠","隐藏其他外设，暂停耳机和手柄的专用查询。",p.OnlyKeys,"keyboard","filter"),
                 Toggle("蓝牙耳机分耳电量","尝试读取已连接耳机的左耳、右耳和充电盒。",p.EarbudDetails,"headset","earbuds"),
                 Segments("低电量提醒","电量降到所选阈值时，通过 Windows 通知提醒。",new[]{0,10,15,20,25,30},p.Low,"low:",n=>n==0?"关闭":n+"%"),
-                Segments("自动刷新",null,new[]{15,30,60,120,300},p.Seconds,"rate:",n=>n<60?n+" 秒":n/60+" 分钟"),
+                Segments("自动刷新","上报即更新，支持快速查询的设备约每秒读取一次。",new[]{1,15,30,60,120,300},p.Seconds,"rate:",n=>n==1?"实时":n<60?n+" 秒":n/60+" 分钟"),
                 Toggle("登录时启动","仅为当前 Windows 用户开启，启动时收起面板。",Preferences.StartsWithWindows,"power","startup"));
             var exit=Tap(Tile(H(Icon("exit",16,"#FFAAA4"),Space(Label("退出程序",12.5,"#FFAAA4"),7)),"Transparent",8,6),"退出程序",delegate{Send("quit");});
-            return V(Header("设置"),Scroll(content,MaxBody+34),Space(Row(Label("PeriCell   1.3",12,Quiet),exit),2,1,-2,-4));
+            return V(Header("设置"),Scroll(content,MaxBody+55),Space(Row(Label("PeriCell   1.4",12,Quiet),exit),2,1,-2,-4));
         }
         UIElement Details()
         {
             var list=V(Space(Label("本次检测",14,White,true),1,0,0,6));
-            foreach(var d in State.Items)
+            var visible=State.Visible;
+            foreach(var d in visible)
                 list.Children.Add(Space(Paragraph(d.Name+"    "+d.Value+"    "+d.Subtitle+(d.HasParts?"\n"+d.PartsText:""),12.2,"#DFE7F1"),0,2,0,5));
-            if(State.Items.Count==0) list.Children.Add(Paragraph("暂无有效电量读数。"));
+            if(visible.Count==0) list.Children.Add(Paragraph("暂无有效电量读数。"));
             if(State.Notes.Count!=0)
             {
                 list.Children.Add(Space(Label("连接提示",14,White,true),1,14,0,6));
@@ -364,6 +376,7 @@ namespace PeriCell
         }
         public void Rebuild(string message=null)
         {
+            stamp=null;
             var inner=Page=="settings"?Settings():Page=="modes"?Modes():Page=="details"?Details():Page=="catalog"?Catalog():Home();
             if(String.IsNullOrWhiteSpace(message)) Child=inner;
             else Child=V(inner,Space(Tile(Paragraph(message,12,Mint),"#19352E",9,9),0,10));

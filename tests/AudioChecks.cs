@@ -158,7 +158,7 @@ static class AudioChecks
         Assert(alerts.NewAlerts().Single().Glyph=="headset","independent ear alert");
         var phone=new ScanResult();phone.Add("only","Xiaomi",33,false,"Windows","phone");
         var alone=new MonitorState(new Preferences());alone.Merge(phone);
-        Assert(!alone.Targets().Any() && TaskbarBand.ForBand(alone).All(x=>x.Percent<0),"no phone as headset fallback");
+        Assert(!alone.Targets().Any() && TaskbarBand.ForBand(alone).Count==0,"no phone as headset fallback");
     }
     static void MoreUsb(){
         var checkedIds=new HashSet<string>();

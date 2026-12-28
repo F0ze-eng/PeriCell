@@ -61,6 +61,7 @@ namespace PeriCell
             public bool? Charging;
             public IReadOnlyList<PartBattery> Parts;
             public DateTime? CachedAt;
+            internal Measurement Copy(){return (Measurement)MemberwiseClone();}
             public bool Append(Bluetooth.Device d,ScanResult dest)
             {
                 if(Parts!=null) {
