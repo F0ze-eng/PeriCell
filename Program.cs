@@ -18,8 +18,8 @@ using Drawing=System.Drawing;
 [assembly: AssemblyTitle("PeriCell 外设电量")]
 [assembly: AssemblyProduct("PeriCell")]
 [assembly: AssemblyDescription("任务栏键鼠、耳机与蓝牙设备电量监视器")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace PeriCell
 {

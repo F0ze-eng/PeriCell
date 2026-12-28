@@ -12,5 +12,10 @@ try {
     if($Taskbar){
         & $dest --taskbar
         if($LASTEXITCODE -ne 0){throw 'Taskbar test failed'}
+        $dock=Join-Path $PSScriptRoot 'bin\DockChecks.exe'
+        & $PeriCompiler @PeriFlags /define:TESTS /target:exe /win32manifest:app.manifest /main:DockChecks "/out:$dock" @PeriSources 'tests\DockChecks.cs'
+        if($LASTEXITCODE -ne 0){throw 'Cannot build embedded taskbar checks'}
+        & $dock
+        if($LASTEXITCODE -ne 0){throw 'Embedded taskbar test failed'}
     }
 } finally {Pop-Location}

@@ -271,7 +271,7 @@ namespace PeriCell
         }
         public string Report()
         {
-            var b = new StringBuilder("PeriCell 1.4   "+(Last==default(DateTime)?"正在检测":Last.ToString("yyyy-MM-dd HH:mm:ss")));
+            var b = new StringBuilder("PeriCell 1.4.1   "+(Last==default(DateTime)?"正在检测":Last.ToString("yyyy-MM-dd HH:mm:ss")));
             foreach(var d in Visible)
                 b.Append("\r\n").Append(d.Name+"   "+d.Value+"   "+d.Subtitle+(d.HasParts?"   "+d.PartsText:""));
             if(Hardware.Count>0) b.Append("\r\n外设 USB 编号  ").Append(String.Join("  ",Hardware));

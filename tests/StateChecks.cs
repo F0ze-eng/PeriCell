@@ -88,6 +88,16 @@ class StateChecks
         Assert(BarPosition.Covers(mon,mon) && BarPosition.Covers(new BandRect(-1,-1,1922,1082),mon),"fullscreen covered");
         Assert(!BarPosition.Covers(new BandRect(0,0,1920,1032),mon),"maximized still shows taskbar");
         Assert(!BarPosition.Covers(new BandRect(-1920,0,1920,1080),mon),"fullscreen on another display");
+        Assert(BarPosition.MenuHost("StartMenuExperienceHost") && BarPosition.MenuHost("SearchHost") &&
+            BarPosition.MenuHost("SearchApp") && BarPosition.MenuHost("ShellExperienceHost"),"Start and search hosts");
+        Assert(!BarPosition.MenuHost("Game") && !BarPosition.MenuHost("OtherSearchHost") &&
+            !BarPosition.MenuHost("ApplicationFrameHost"),"never exempt unrelated full-screen apps");
+        var local=new BandRect(0,0,1920,48);
+        Assert(TaskbarSurface.Fits(local,new BandRect(1503,6,154,36)) &&
+            TaskbarSurface.Fits(local,new BandRect(0,0,77,48)),"client coordinates in strip");
+        foreach(var outside in new[]{new BandRect(-1,0,154,36),new BandRect(1503,13,154,36),
+            new BandRect(1850,3,77,36),new BandRect(1503,-3,154,36),new BandRect(1503,6,0,36),
+            new BandRect(1503,1038,154,36)})Assert(!TaskbarSurface.Fits(local,outside),"no off-taskbar child");
         foreach(double scale in new[]{1.0,1.25,1.5,1.75,2.0,2.25,2.5,3.0}) {
             var area=new BandRect(-3840,0,3840,(int)(48*scale));
             int edge=-256;

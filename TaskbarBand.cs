@@ -13,8 +13,8 @@ using System.Windows.Threading;
 
 namespace PeriCell
 {
-    // Own top-level surface, positioned inside the primary taskbar bounds.
-    // It never reparents, injects code into, or modifies Explorer.
+    // Render in one surface at a time. No Explorer windows are reparented,
+    // resized or subclassed, and no code runs in the shell process.
     internal sealed class TaskbarBand : IDisposable
     {
         readonly Window surface;
@@ -24,9 +24,10 @@ namespace PeriCell
         readonly PanelView art;
         readonly Action<string> invoke;
         readonly BandOrder order;
+        readonly TaskbarSurface dock;
         readonly LocationEvent movedCallback;
         readonly DispatcherTimer reposition;
-        IntPtr watchedBar,movedHook;
+        IntPtr watchedBar,movedHook,resumeHook;
         bool light;
         DateTime themeCheck=DateTime.MinValue;
         string lastDrawing;
@@ -34,9 +35,9 @@ namespace PeriCell
         static readonly IntPtr Topmost=new IntPtr(-1);
         static readonly Brush Clear=BrushFor("#02000000");
         static readonly FontFamily Font=new FontFamily("Segoe UI, Microsoft YaHei UI");
-        public IntPtr Handle {get{return handle;}}
-        public bool Visible {get{return surface.IsVisible && !closed;}}
-        public FrameworkElement Face {get{return surface.Content as FrameworkElement;}}
+        public IntPtr Handle {get{return dock.Visible?dock.Handle:handle;}}
+        public bool Visible {get{return !closed && (dock.Visible || surface.IsVisible);}}
+        public FrameworkElement Face {get{return dock.Face ?? surface.Content as FrameworkElement;}}
         public string Description {get;private set;}
         [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr GetLong(IntPtr h,int index);
         [DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")] static extern IntPtr SetLong(IntPtr h,int index,IntPtr value);
@@ -72,16 +73,22 @@ namespace PeriCell
             SetLong(handle,-20,new IntPtr((flags|0x08000080L)&~0x00040000L)); // NOACTIVATE, TOOLWINDOW
             source.AddHook(Message);
             surface.MouseEnter+=delegate { CheckOrder(); };
-            surface.MouseUp+=delegate(object sender,MouseButtonEventArgs e){
-                if(e.ChangedButton==MouseButton.Left) invoke("toggle");
-                else if(e.ChangedButton==MouseButton.Right) invoke("settings");
-                else if(e.ChangedButton==MouseButton.Middle) invoke("refresh");
-                CheckOrder();
-                e.Handled=true;
-            };
+            surface.MouseUp+=Clicked;
+            dock=new TaskbarSurface(Clicked,Message,delegate {
+                if(!closed && !surface.Dispatcher.HasShutdownStarted && !reposition.IsEnabled)reposition.Start();
+            });
             surface.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){
                 if(!closed && !surface.Dispatcher.HasShutdownStarted) { e.Cancel=true; }
             };
+        }
+        void Clicked(object sender,MouseButtonEventArgs e)
+        {
+            if(closed)return;
+            if(e.ChangedButton==MouseButton.Left) invoke("toggle");
+            else if(e.ChangedButton==MouseButton.Right) invoke("settings");
+            else if(e.ChangedButton==MouseButton.Middle) invoke("refresh");
+            CheckOrder();
+            e.Handled=true;
         }
 
         // Only the thread owning Shell_TrayWnd for geometry changes.
@@ -90,6 +97,7 @@ namespace PeriCell
         void Observe(IntPtr bar)
         {
             if(watchedBar==bar) return;
+            WatchReturn(false);
             if(movedHook!=IntPtr.Zero) {UnhookWinEvent(movedHook);movedHook=IntPtr.Zero;}
             watchedBar=bar;
             reposition.Stop();
@@ -99,11 +107,25 @@ namespace PeriCell
             if(tid!=0 && pid!=0)
                 movedHook=SetWinEventHook(0x800b,0x800b,IntPtr.Zero,movedCallback,pid,tid,2);
         }
+        // Opening Start over a full-screen application may leave the taskbar's
+        // bounds unchanged. While hidden, request a layout pass on activation
+        // instead of waiting up to a second for the regular status tick.
+        void WatchReturn(bool covered)
+        {
+            if(covered && watchedBar!=IntPtr.Zero && resumeHook==IntPtr.Zero)
+                resumeHook=SetWinEventHook(3,3,IntPtr.Zero,movedCallback,0,0,2);
+            if(!covered && resumeHook!=IntPtr.Zero) {
+                UnhookWinEvent(resumeHook);
+                resumeHook=IntPtr.Zero;
+            }
+        }
         void BarMoved(IntPtr hook,uint evt,IntPtr hwnd,int objectId,int childId,uint thread,uint time)
         {
-            if(closed || hook!=movedHook || objectId!=0 || childId!=0 || hwnd==IntPtr.Zero ||
-               watchedBar==IntPtr.Zero || surface.Dispatcher.HasShutdownStarted || reposition.IsEnabled) return;
-            if(hwnd==watchedBar || IsChild(watchedBar,hwnd)) reposition.Start();
+            if(closed || hook==IntPtr.Zero || watchedBar==IntPtr.Zero ||
+               surface.Dispatcher.HasShutdownStarted || reposition.IsEnabled)return;
+            if(evt==3 && hook==resumeHook){reposition.Start();return;}
+            if(hook==movedHook && objectId==0 && childId==0 && hwnd!=IntPtr.Zero &&
+               (hwnd==watchedBar || IsChild(watchedBar,hwnd)))reposition.Start();
         }
         IntPtr Message(IntPtr hwnd,int msg,IntPtr w,IntPtr l,ref bool handled)
         {
@@ -210,11 +232,14 @@ namespace PeriCell
         internal void Pause()
         {
             order.Suspend();
-            if(Visible) surface.Hide();
+            dock.Detach();
+            if(surface.IsVisible) surface.Hide();
         }
         internal void CheckOrder()
         {
-            if(!closed && Visible) order.AfterInteraction();
+            if(closed)return;
+            if(dock.Visible)dock.CheckOrder();
+            else if(surface.IsVisible)order.AfterInteraction();
         }
         public BandAvailability Sync()
         {
@@ -224,7 +249,7 @@ namespace PeriCell
             {
                 Observe(IntPtr.Zero);
                 Pause();
-                if(lastDrawing!=null) {
+                if(lastDrawing!=null || !String.IsNullOrEmpty(Description)) {
                     surface.Content=null;
                     AutomationProperties.SetName(surface,String.Empty);
                     Description=String.Empty;
@@ -237,12 +262,21 @@ namespace PeriCell
             BandLayout layout; IntPtr bar;
             var available=BarPosition.Measure(scale,data.Count,out bar,out layout);
             Observe(bar);
+            WatchReturn(available==BandAvailability.Covered);
             if(available!=BandAvailability.Ready) {Pause();return available;}
             if(DateTime.UtcNow>=themeCheck) {light=BarPosition.IsLight();themeCheck=DateTime.UtcNow.AddSeconds(8);}
             BandRect b=layout.Box;
             string name=String.Join("   ",data.Select(d=>d.Name+"  "+ShortValue(d)));
             string key=light+"/"+b.Width+"/"+b.Height+"/"+layout.Shown+"/"+layout.Stack+"/"+scale+"/"+state.Options.Low+
                 String.Join("",data.Select(d=>"|"+d.Id+"/"+d.Kind+"/"+d.Cached+"/"+d.Charging+"/"+LongValue(d)));
+            if(dock.TryShow(bar,b,scale,key,name,()=>BuildFace(data,layout,scale,light))) {
+                if(surface.IsVisible) {
+                    order.Suspend();surface.Hide();surface.Content=null;lastDrawing=null;
+                    AutomationProperties.SetName(surface,String.Empty);
+                }
+                Description=name;
+                return BandAvailability.Ready;
+            }
             if(lastDrawing!=key)
             {
                 surface.Width=b.Width/scale;
@@ -274,6 +308,7 @@ namespace PeriCell
         {
             if(closed) return;
             closed=true;
+            dock.Dispose();
             order.Dispose();
             Observe(IntPtr.Zero);
             reposition.Stop();

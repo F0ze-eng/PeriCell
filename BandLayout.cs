@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -85,9 +86,10 @@ namespace PeriCell
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point p);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out BandRect rect,int size);
 
+        public static IntPtr WindowAt(int x,int y)=>WindowFromPoint(new System.Drawing.Point(x,y));
         public static IntPtr RootAt(int x,int y)
         {
-            return GetAncestor(WindowFromPoint(new System.Drawing.Point(x,y)),2);
+            return GetAncestor(WindowAt(x,y),2);
         }
         internal static bool Fullscreen(IntPtr bar,BandRect mon,IntPtr fg)
         {
@@ -100,8 +102,19 @@ namespace PeriCell
             }
             BandRect visible;
             if(DwmGetWindowAttribute(fg,9,out visible,16)==0 && visible.Width>0)r=visible;
-            return Covers(r,mon);
+            if(!Covers(r,mon))return false;
+            // A full-screen Start surface still shares a visible taskbar.
+            // Do not exempt every CoreWindow: games also use that class.
+            if(name.ToString()=="Windows.UI.Core.CoreWindow" && GetWindowThreadProcessId(fg,out var pid)!=0) {
+                try {using(var p=Process.GetProcessById((int)pid))
+                    if(MenuHost(p.ProcessName))return false;
+                }catch(Exception){ /* The window has already closed. */ }
+            }
+            return true;
         }
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
+        internal static bool MenuHost(string process) => process=="StartMenuExperienceHost" ||
+            process=="SearchHost" || process=="SearchApp" || process=="ShellExperienceHost";
         internal static bool Covers(BandRect frame,BandRect monitor)
         {
             return frame.L<=monitor.L+1 && frame.T<=monitor.T+1 && frame.R>=monitor.R-1 && frame.B>=monitor.B-1;

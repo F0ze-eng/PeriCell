@@ -338,7 +338,7 @@ namespace PeriCell
                 Segments("自动刷新","上报即更新，支持快速查询的设备约每秒读取一次。",new[]{1,15,30,60,120,300},p.Seconds,"rate:",n=>n==1?"实时":n<60?n+" 秒":n/60+" 分钟"),
                 Toggle("登录时启动","仅为当前 Windows 用户开启，启动时收起面板。",Preferences.StartsWithWindows,"power","startup"));
             var exit=Tap(Tile(H(Icon("exit",16,"#FFAAA4"),Space(Label("退出程序",12.5,"#FFAAA4"),7)),"Transparent",8,6),"退出程序",delegate{Send("quit");});
-            return V(Header("设置"),Scroll(content,MaxBody+55),Space(Row(Label("PeriCell   1.4",12,Quiet),exit),2,1,-2,-4));
+            return V(Header("设置"),Scroll(content,MaxBody+55),Space(Row(Label("PeriCell   1.4.1",12,Quiet),exit),2,1,-2,-4));
         }
         UIElement Details()
         {
